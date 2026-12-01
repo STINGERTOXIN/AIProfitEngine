@@ -15,7 +15,7 @@ test('queue deduplicates, excludes pending applications, retries configuration f
  await enqueueInvitation(adapter,1);await enqueueInvitation(adapter,1);await enqueueInvitation(adapter,2);await enqueueInvitation(adapter,3);
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ape_invitation_delivery_jobs').get().n,2);
  db.exec("UPDATE ape_invitation_delivery_jobs SET status='processing',lease_id='interrupted',lease_until=0 WHERE application_id=3");
- const env={DB:adapter,INVITATION_RECOVERY_ENABLED:'true',ONBOARDING_ENABLED:'true',AUTO_INVITATIONS_ENABLED:'true',ONBOARDING_ORIGIN:'https://aiprofitengine.ai'};
+ const env={DB:adapter,INVITATION_RECOVERY_ENABLED:'true',ONBOARDING_ENABLED:'true',AUTO_INVITATIONS_ENABLED:'true',ONBOARDING_ALLOWED_APPLICATION_ID:'1',ONBOARDING_ORIGIN:'https://aiprofitengine.ai'};
  const job=id=>db.prepare('SELECT * FROM ape_invitation_delivery_jobs WHERE application_id=?').get(id);
  for(let i=1;i<=5;i++){
  assert.equal((await processInvitationRecovery(env)).processed,1);
