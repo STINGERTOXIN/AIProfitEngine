@@ -13,7 +13,13 @@ test('activation and login links are single-use, expired links fail',async()=>{
  const adapter={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args),run:async()=>({meta:db.prepare(sql).run(...args)}),execute:()=>({meta:db.prepare(sql).run(...args)})}}}},async batch(stmts){db.exec('BEGIN');try{const results=stmts.map(s=>s.execute());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}};
  assert.equal(await issueInvitation(adapter,2),null);
  const old=await issueInvitation(adapter,1);
- const expired=await issueInvitation(adapter,1);
+ db.exec("UPDATE ape_businesses SET contact_email='different@example.invalid' WHERE id=1");
+ assert.equal(await issueInvitation(adapter,1,'different@example.invalid'),null);
+ db.exec("UPDATE ape_businesses SET contact_email='a@example.invalid' WHERE id=1");
+ assert.equal(await issueInvitation(adapter,1,'stale@example.invalid'),null);
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ape_activation_tokens').get().n,1);
+ assert.equal(db.prepare('SELECT revoked_at FROM ape_activation_tokens').get().revoked_at,null);
+ const expired=await issueInvitation(adapter,1,'a@example.invalid');
  assert.equal(await activateInvitation(adapter,old.token),false);
  db.prepare('UPDATE ape_activation_tokens SET expires_at=0 WHERE token_hash=?').run(await hashToken(expired.token));
  assert.equal(await activateInvitation(adapter,expired.token),false);
