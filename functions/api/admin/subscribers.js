@@ -159,6 +159,28 @@ export async function onRequestPost({request, env}) {
     try { body = JSON.parse(raw); }
     catch { return reply({error:'Invalid JSON request.'}, 400); }
     const id = body?.id;
+
+    // Explicit recovery is separate from approval and disabled by default.
+    if (body?.action === 'recover_invitation') {
+      if (!Number.isSafeInteger(id) || id <= 0) return reply({error:'Invalid application.'},400);
+      if (env.ADMIN_INVITATION_RECOVERY_ENABLED !== 'true' ||
+          env.ONBOARDING_ENABLED !== 'true' || env.AUTO_INVITATIONS_ENABLED !== 'true' ||
+          env.INVITATION_RECOVERY_ENABLED !== 'true' ||
+          env.ONBOARDING_ALLOWED_APPLICATION_ID !== String(id) ||
+          origin !== 'https://aiprofitengine.ai' || env.ONBOARDING_ORIGIN !== origin)
+        return reply({error:'Invitation recovery unavailable.'},403);
+      // Only recover an existing invited account with no usable token and no prior job.
+      // Ambiguous or failed delivery jobs require separate review.
+      const queued = await env.DB.prepare(`INSERT INTO ape_invitation_delivery_jobs(application_id)
+        SELECT b.id FROM ape_businesses b JOIN ape_customer_accounts a ON a.application_id=b.id
+        WHERE b.id=? AND b.status='approved' AND a.status='invited'
+        AND NOT EXISTS (SELECT 1 FROM ape_activation_tokens t WHERE t.account_id=a.id
+          AND t.consumed_at IS NULL AND t.revoked_at IS NULL AND t.expires_at>unixepoch())
+        ON CONFLICT(application_id) DO NOTHING`).bind(id).run();
+      if (queued.meta?.changes !== 1) return reply({error:'Invitation not eligible for recovery or already queued.'},409);
+      console.info('APE_INVITATION_RECOVERY_QUEUED', JSON.stringify({applicationId:id}));
+      return reply({ok:true,id,queued:true},202);
+    }
     const status = body?.status;
     if (!Number.isSafeInteger(id) || id <= 0 || !['approved','rejected'].includes(status))
       return reply({error:'Invalid application or status.'}, 400);
@@ -182,7 +204,7 @@ export async function onRequestPost({request, env}) {
     // an audit event only for a successful pending-to-final transition.
     // An INSERT error rolls the entire batch back, including the UPDATE.
     const requestId = crypto.randomUUID();
-    const queueEnabled = status === 'approved' && env.INVITATION_RECOVERY_ENABLED === 'true' && env.ONBOARDING_ENABLED === 'true' && env.AUTO_INVITATIONS_ENABLED === 'true' && origin === 'https://aiprofitengine.ai' && env.ONBOARDING_ORIGIN === origin;
+    const queueEnabled = status === 'approved' && env.ONBOARDING_ALLOWED_APPLICATION_ID === String(id) && env.INVITATION_RECOVERY_ENABLED === 'true' && env.ONBOARDING_ENABLED === 'true' && env.AUTO_INVITATIONS_ENABLED === 'true' && origin === 'https://aiprofitengine.ai' && env.ONBOARDING_ORIGIN === origin;
     const [transition, audit] = await env.DB.batch([
       env.DB.prepare(
         "UPDATE ape_businesses SET status = ? WHERE id = ? AND status = 'pending'"
