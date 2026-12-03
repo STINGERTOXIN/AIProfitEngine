@@ -41,13 +41,20 @@ async function sendActivationEmail(env, {email, token, expires}) {
   const url = origin + '/activate#token=' + token;
   try {
     const response = await fetch('https://api.resend.com/emails', {
-      method:'POST', redirect:'error', signal:AbortSignal.timeout(8000),
+      method:'POST', redirect:'manual', signal:AbortSignal.timeout(8000),
       headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},
       body:JSON.stringify({from:env.RESEND_FROM_EMAIL,to:[email],subject:'AI Profit Engine — Activate your pilot account',text:'Your pilot application has been approved. To activate your account, open '+url+' and confirm activation before the invitation expires. This invitation does not start a paid service. If you did not request this, ignore this email.'})
     });
-    if (!response.ok) return {sent:false, reason:'provider_rejected'};
+    if (!response.ok) {
+      console.warn('APE_INVITATION_MAIL_HTTP', JSON.stringify({status:Number.isInteger(response.status)?response.status:null}));
+      return {sent:false, reason:'provider_rejected'};
+    }
     return {sent:true};
-  } catch { return {sent:false, reason:'transport_failure'}; }
+  } catch (error) {
+    const kind=['TypeError','TimeoutError','AbortError'].includes(error?.name)?error.name:'OtherError';
+    console.warn('APE_INVITATION_MAIL_TRANSPORT', JSON.stringify({kind}));
+    return {sent:false, reason:'transport_failure'};
+  }
 }
 
 // Caller must already have authenticated administrator authorization.
