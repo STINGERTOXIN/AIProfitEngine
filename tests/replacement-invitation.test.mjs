@@ -39,3 +39,52 @@ for(const [name,sql] of [['wrong recipient',"UPDATE ape_businesses SET contact_e
  test(name+' blocks replacement',async()=>{const {db,env}=fixture();try{db.exec(sql);let calls=0;assert.equal((await prepareReplacement(env,async()=>{calls++;return {sent:true}})).status,'blocked');assert.equal(calls,0);assert.equal(db.prepare('SELECT COUNT(*) n FROM ape_replacement_invitation_ledger').get().n,0)}finally{db.close()}});
 }
 test('disabled or wrong scope cannot send',async()=>{const {db,env}=fixture();try{for(const changes of [{REPLACEMENT_INVITATION_ENABLED:'false'},{AUTO_INVITATIONS_ENABLED:'true'},{INVITATION_RECOVERY_ENABLED:'true'},{ONBOARDING_ALLOWED_APPLICATION_ID:'19'}]){assert.equal((await prepareReplacement({...env,...changes},async()=>{throw Error('unexpected send')})).status,'disabled')}}finally{db.close()}});
+
+import dashboardWorker from '../workers/replacement-invitation-dashboard.mjs';
+
+test('standalone scheduled Worker gates delivery and sends exactly once under concurrent invocation',async()=>{
+ const {db,env}=fixture();
+ const originalFetch=globalThis.fetch;
+ let calls=0, token;
+ const invoke=async(e)=>{const pending=[];await dashboardWorker.scheduled({},e,{waitUntil(p){pending.push(p)}});await Promise.all(pending)};
+ try {
+  globalThis.fetch=async(url,options)=>{
+   calls++;
+   assert.equal(url,'https://api.resend.com/emails');
+   assert.equal(options.method,'POST');
+   assert.equal(options.redirect,'manual');
+   const body=JSON.parse(options.body);
+   assert.deepEqual(body.to,['test@example.invalid']);
+   assert.equal(body.from,'welcome@aiprofitengine.ai');
+   token=body.text.match(/#token=([a-f0-9]{64})/)[1];
+   return new Response('{}',{status:200});
+  };
+  const response=await dashboardWorker.fetch(new Request('https://example.invalid/',{method:'POST'}),env);
+  assert.equal(response.status,404);
+  await invoke({...env,REPLACEMENT_INVITATION_ENABLED:'false'});
+  assert.equal(calls,0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ape_replacement_invitation_ledger').get().n,0);
+  await Promise.all([invoke(env),invoke(env)]);
+  assert.equal(calls,1);
+  assert.equal(db.prepare('SELECT status FROM ape_replacement_invitation_ledger').get().status,'provider_accepted');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ape_activation_tokens').get().n,1);
+  assert.equal(db.prepare('SELECT token_hash FROM ape_activation_tokens').get().token_hash,await hashToken(token));
+  assert.deepEqual({...db.prepare('SELECT status,attempts FROM ape_invitation_delivery_jobs').get()},{status:'sent',attempts:2});
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ape_invitation_retry_history').get().n,1);
+  await invoke(env);
+  assert.equal(calls,1);
+ }finally{globalThis.fetch=originalFetch;db.close()}
+});
+
+test('standalone scheduled Worker never retries ambiguous transport',async()=>{
+ const {db,env}=fixture();
+ const originalFetch=globalThis.fetch;
+ let calls=0;
+ const invoke=async()=>{const pending=[];await dashboardWorker.scheduled({},env,{waitUntil(p){pending.push(p)}});await Promise.all(pending)};
+ try{
+  globalThis.fetch=async()=>{calls++;throw new TypeError('mock transport failure')};
+  await invoke();await invoke();
+  assert.equal(calls,1);
+  assert.equal(db.prepare('SELECT status FROM ape_replacement_invitation_ledger').get().status,'review_required');
+ }finally{globalThis.fetch=originalFetch;db.close()}
+});
