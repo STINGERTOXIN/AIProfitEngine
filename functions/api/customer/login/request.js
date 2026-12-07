@@ -32,15 +32,18 @@ export async function onRequestPost({request,env,waitUntil}){
  try{
  if(!await limit(env.DB,env.LOGIN_RATE_LIMIT_SECRET,'ip:'+ip,10))return reply({error:'Try again later'},429);
  if(!await limit(env.DB,env.LOGIN_RATE_LIMIT_SECRET,'global',100))return reply({error:'Try again later'},429);
- if(!await limit(env.DB,env.LOGIN_RATE_LIMIT_SECRET,'email:'+email,3))return accepted();
+ if(!await limit(env.DB,env.LOGIN_RATE_LIMIT_SECRET,'email:'+email,3)){console.info('Customer login outcome: email_rate_limited');return accepted();}
  // Keep account-dependent work outside the public response path.
  waitUntil((async()=>{
  try{
  const rows=await env.DB.prepare("SELECT a.id,a.email FROM ape_customer_accounts a JOIN ape_businesses b ON b.id=a.application_id WHERE a.email=? COLLATE NOCASE AND a.status='active' AND b.status='approved' LIMIT 2").bind(email).all();
  // Ambiguous email ownership fails closed until account selection is designed.
- if(rows.results?.length!==1)return;
+ if(rows.results?.length!==1){console.info('Customer login outcome: account_not_unique_or_ineligible');return;}
  const account=rows.results[0],challenge=await issueLoginChallenge(env.DB,account.id);
- if(challenge)await sendLoginEmail(env,{email:account.email,...challenge},env.ONBOARDING_ORIGIN);
+ if(!challenge){console.info('Customer login outcome: challenge_not_issued');return;}
+ const delivery=await sendLoginEmail(env,{email:account.email,...challenge},env.ONBOARDING_ORIGIN);
+ const outcome=delivery.sent?'provider_accepted':(['disabled','invalid','not_configured','provider_rejected','transport_failure'].includes(delivery.reason)?delivery.reason:'unknown');
+ console.info('Customer login outcome: '+outcome);
  }catch{console.error('Customer login delivery task failed');}
  })());
  return accepted();
