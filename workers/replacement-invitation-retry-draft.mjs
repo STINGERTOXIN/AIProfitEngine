@@ -68,10 +68,17 @@ export async function prepareReplacement(env, send = sendActivationEmail) {
  if(results[0].meta.changes!==1 || results[1].meta.changes!==1) return {status:'blocked'};
  let status='review_required';
  try { if((await send(env,{email,token,expires}))?.sent===true) status='provider_accepted'; } catch {}
+ const finalize=db.prepare("UPDATE ape_replacement_invitation_retry_ledger SET status=?,finished_at=CURRENT_TIMESTAMP WHERE application_id=18 AND claim_id=? AND status='claimed'").bind(status,claim);
+ let result;
  if(status==='review_required') {
-  await db.prepare('UPDATE ape_activation_tokens SET revoked_at=unixepoch() WHERE token_hash=? AND revoked_at IS NULL AND consumed_at IS NULL').bind(hash).run();
+  const results=await db.batch([
+   db.prepare('UPDATE ape_activation_tokens SET revoked_at=unixepoch() WHERE token_hash=? AND revoked_at IS NULL AND consumed_at IS NULL').bind(hash),
+   finalize
+  ]);
+  result=results[1];
+ } else {
+  result=await finalize.run();
  }
- const result=await db.prepare("UPDATE ape_replacement_invitation_retry_ledger SET status=?,finished_at=CURRENT_TIMESTAMP WHERE application_id=18 AND claim_id=? AND status='claimed'").bind(status,claim).run();
  if(result.meta.changes!==1) return {status:'review_required'};
  return {status};
 }
