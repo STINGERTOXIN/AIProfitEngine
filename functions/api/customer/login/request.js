@@ -12,11 +12,13 @@ async function limit(db,secret,key,max){
  return !!row&&row.attempts<=max;
 }
 export async function onRequestPost({request,env,waitUntil}){
- if(typeof waitUntil!=='function'||env.CUSTOMER_LOGIN_ENABLED!=='true'||!env.DB||env.ONBOARDING_ORIGIN!=='https://aiprofitengine.ai'||new URL(request.url).origin!==env.ONBOARDING_ORIGIN)return reply({error:'Sign-in unavailable'},503);
+ const checks={waitUntil:typeof waitUntil==='function',enabled:env.CUSTOMER_LOGIN_ENABLED==='true',database:!!env.DB,configuredOrigin:env.ONBOARDING_ORIGIN==='https://aiprofitengine.ai',requestOrigin:new URL(request.url).origin===env.ONBOARDING_ORIGIN};
+ if(!Object.values(checks).every(Boolean)){console.warn('Customer login configuration rejected',checks);return reply({error:'Sign-in unavailable'},503);}
  if(request.headers.get('Origin')!==env.ONBOARDING_ORIGIN)return reply({error:'Forbidden'},403);
  if(request.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return reply({error:'JSON required'},415);
  const ip=request.headers.get('CF-Connecting-IP');
- if(!ip||ip.length>64||typeof env.LOGIN_RATE_LIMIT_SECRET!=='string'||! /^[a-f0-9]{64}$/.test(env.LOGIN_RATE_LIMIT_SECRET))return reply({error:'Sign-in unavailable'},503);
+ const transportChecks={clientIp:!!ip&&ip.length<=64,rateLimitSecret:typeof env.LOGIN_RATE_LIMIT_SECRET==='string'&&/^[a-f0-9]{64}$/.test(env.LOGIN_RATE_LIMIT_SECRET)};
+ if(!Object.values(transportChecks).every(Boolean)){console.warn('Customer login transport rejected',transportChecks);return reply({error:'Sign-in unavailable'},503);}
  const reader=request.body?.getReader();if(!reader)return reply({error:'Invalid request'},400);
  let timer,size=0,chunks=[],email;
  try{
@@ -42,6 +44,6 @@ export async function onRequestPost({request,env,waitUntil}){
  }catch{console.error('Customer login delivery task failed');}
  })());
  return accepted();
- }catch{return reply({error:'Sign-in unavailable'},503);}
+ }catch{console.error('Customer login synchronous rate-limit or scheduling failure');return reply({error:'Sign-in unavailable'},503);}
 }
 export function onRequestGet(){return reply({error:'POST required'},405);}
