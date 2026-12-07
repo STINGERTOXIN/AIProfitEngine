@@ -34,3 +34,16 @@ for(const scenario of ['success','failure','disabled','wrong-recipient','wrong-o
  if(eligible){assert.equal((await prepareReplacement(env,send)).status,'blocked');assert.equal(sends,1);assert.equal(d.prepare('SELECT status FROM ape_replacement_invitation_ledger').get().status,'review_required');assert.equal(d.prepare('SELECT count(*) n FROM ape_activation_tokens WHERE revoked_at IS NULL').get().n,scenario==='success'?1:0);}
  console.log('PASS',scenario);
 }
+
+// A failed transaction must not leave a partially finalized retry.
+{
+ const {d,env}=setup();
+ d.exec("CREATE TRIGGER fail_finalize BEFORE UPDATE ON ape_replacement_invitation_retry_ledger BEGIN SELECT RAISE(ABORT,'simulated interruption'); END;");
+ let sends=0;
+ await assert.rejects(prepareReplacement(env,async()=>{sends++;return {sent:false}}));
+ assert.equal(d.prepare('SELECT status FROM ape_replacement_invitation_retry_ledger').get().status,'claimed');
+ assert.equal(d.prepare('SELECT count(*) n FROM ape_activation_tokens WHERE revoked_at IS NULL').get().n,1);
+ assert.equal((await prepareReplacement(env,async()=>{sends++;return {sent:true}})).status,'blocked');
+ assert.equal(sends,1);
+ console.log('PASS atomic rollback and duplicate prevention');
+}
