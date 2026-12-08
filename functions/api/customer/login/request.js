@@ -1,3 +1,4 @@
+import {customerLoginOrigin} from '../../../../lib/customer-login-origin.mjs';
 import {issueLoginChallenge} from '../../../../lib/customer-login.mjs';
 import {sendLoginEmail} from '../../../../lib/customer-login-mail.mjs';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
@@ -12,7 +13,7 @@ async function limit(db,secret,key,max){
  return !!row&&row.attempts<=max;
 }
 export async function onRequestPost({request,env,waitUntil}){
- const checks={waitUntil:typeof waitUntil==='function',enabled:env.CUSTOMER_LOGIN_ENABLED==='true',database:!!env.DB,configuredOrigin:env.ONBOARDING_ORIGIN==='https://aiprofitengine.ai',requestOrigin:new URL(request.url).origin===env.ONBOARDING_ORIGIN};
+ const checks={waitUntil:typeof waitUntil==='function',enabled:env.CUSTOMER_LOGIN_ENABLED==='true',database:!!env.DB,configuredOrigin:!!customerLoginOrigin(env),requestOrigin:new URL(request.url).origin===env.ONBOARDING_ORIGIN};
  if(!Object.values(checks).every(Boolean)){console.warn('Customer login configuration rejected',checks);return reply({error:'Sign-in unavailable'},503);}
  if(request.headers.get('Origin')!==env.ONBOARDING_ORIGIN)return reply({error:'Forbidden'},403);
  if(request.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return reply({error:'JSON required'},415);
