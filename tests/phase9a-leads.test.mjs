@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {onRequestGet} from '../functions/api/customer/leads.js';
+import {onRequestGet,onRequestPost} from '../functions/api/customer/leads.js';
 import {hashToken} from '../lib/onboarding.mjs';
 
 test('lead list checks actual SQL against two isolated businesses',async()=>{
@@ -42,5 +42,22 @@ test('lead list checks actual SQL against two isolated businesses',async()=>{
  assert.equal((await request(a)).status,401);
  sql.exec("UPDATE ape_businesses SET status='rejected' WHERE id=12");
  assert.equal((await request(b)).status,401);
+ sql.exec("UPDATE ape_customer_sessions SET revoked_at=NULL WHERE account_id=1; UPDATE ape_businesses SET status='approved' WHERE id=12");
+ const post=(token,body,origin='https://example.test',override={})=>onRequestPost({env:{...env,...override},request:new Request('https://example.test/api/customer/leads',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(token?{Cookie:'__Host-ape_customer='+token}:{})},body:JSON.stringify(body)})});
+ const valid={customer_name:'New customer',inquiry:'Request a quote',customer_email:'test@example.test'};
+ assert.equal((await post(a,valid,'https://example.test',{CUSTOMER_LEADS_ENABLED:'false'})).status,503);
+ assert.equal((await post(null,valid)).status,401);
+ assert.equal((await post(a,valid,'https://other.test')).status,403);
+ assert.equal((await post(a,{...valid,business_id:12})).status,400);
+ assert.equal((await post(a,{...valid,email_opt_in:1})).status,400);
+ assert.equal((await post(a,{...valid,inquiry:''})).status,400);
+ assert.equal((await post(a,{...valid,inquiry:'a'.repeat(17000)})).status,413);
+ const created=await post(a,valid);assert.equal(created.status,201);
+ const {id}=await created.json();
+ const row=sql.prepare('SELECT * FROM ape_leads WHERE id=?').get(id);
+ assert.equal(row.business_id,18);assert.equal(row.status,'new');assert.equal(row.email_opt_in,0);assert.equal(row.email_unsubscribed,0);
+ assert.deepEqual((await (await request(b)).json()).leads.map(x=>x.id),[1]);
+ sql.exec("UPDATE ape_customer_sessions SET revoked_at='now' WHERE account_id=1");
+ assert.equal((await post(a,valid)).status,401);
  sql.close();
 });
