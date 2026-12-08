@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {onRequestGet,onRequestPost} from '../functions/api/customer/leads.js';
+import {onRequestGet,onRequestPost,onRequestPatch} from '../functions/api/customer/leads.js';
 import {hashToken} from '../lib/onboarding.mjs';
 
 test('lead list checks actual SQL against two isolated businesses',async()=>{
@@ -59,5 +59,22 @@ test('lead list checks actual SQL against two isolated businesses',async()=>{
  assert.deepEqual((await (await request(b)).json()).leads.map(x=>x.id),[1]);
  sql.exec("UPDATE ape_customer_sessions SET revoked_at='now' WHERE account_id=1");
  assert.equal((await post(a,valid)).status,401);
+ sql.exec("UPDATE ape_customer_sessions SET revoked_at=NULL WHERE account_id=1");
+ const patch=(token,body,origin='https://example.test',override={})=>onRequestPatch({env:{...env,...override},request:new Request('https://example.test/api/customer/leads',{method:'PATCH',headers:{Origin:origin,'Content-Type':'application/json',...(token?{Cookie:'__Host-ape_customer='+token}:{})},body:JSON.stringify(body)})});
+ assert.equal((await patch(a,{id,status:'contacted'},'https://example.test',{CUSTOMER_LEADS_ENABLED:'false'})).status,503);
+ assert.equal((await patch(null,{id,status:'contacted'})).status,401);
+ assert.equal((await patch(a,{id,status:'contacted'},'https://evil.test')).status,403);
+ assert.equal((await patch(a,{id:1,notes:'foreign edit'})).status,404);
+ assert.equal((await patch(b,{id,notes:'foreign edit'})).status,404);
+ assert.equal((await patch(a,{id,business_id:12,notes:'bad'})).status,400);
+ assert.equal((await patch(a,{id,email_opt_in:1})).status,400);
+ assert.equal((await patch(a,{id,status:'invalid'})).status,400);
+ assert.equal((await patch(a,{id,notes:'a'.repeat(4001)})).status,400);
+ assert.equal((await patch(a,{id,status:'contacted',notes:'Called customer'})).status,200);
+ const edited=sql.prepare('SELECT * FROM ape_leads WHERE id=?').get(id);
+ assert.equal(edited.status,'contacted');assert.equal(edited.notes,'Called customer');assert.equal(edited.business_id,18);assert.equal(edited.email_opt_in,0);
+ assert.equal(sql.prepare('SELECT notes FROM ape_leads WHERE id=1').get().notes,'');
+ sql.exec("UPDATE ape_customer_sessions SET revoked_at='now' WHERE account_id=1");
+ assert.equal((await patch(a,{id,notes:'revoked'})).status,401);
  sql.close();
 });
