@@ -42,3 +42,49 @@ export async function onRequestGet({request,env}){
   return reply({leads,nextBefore:rows.length>50?leads.at(-1).id:null});
  }catch{return reply({error:'Customer leads unavailable'},503);}
 }
+
+ // Customer creation never accepts a tenant ID or changes consent.
+export async function onRequestPost({request,env}){
+ if(env.CUSTOMER_LOGIN_ENABLED!=='true'||env.CUSTOMER_LEADS_ENABLED!=='true'||!env.DB)
+  return reply({error:'Customer leads unavailable'},503);
+ const url=new URL(request.url);
+ if(request.headers.get('Origin')!==url.origin)return reply({error:'Forbidden'},403);
+ if(url.search||!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))
+  return reply({error:'Invalid request'},400);
+ const tokens=(request.headers.get('Cookie')||'').split(';').map(x=>x.trim())
+  .filter(x=>x.startsWith(SESSION_COOKIE+'=')).map(x=>x.slice(SESSION_COOKIE.length+1));
+ if(tokens.length!==1)return reply({error:'Sign-in required'},401);
+ try{
+  const session=await verifyCustomerSession(env.DB,tokens[0]);
+  if(!session)return reply({error:'Sign-in required'},401);
+  let body;
+  try{
+   const reader=request.body?.getReader();
+   if(!reader)return reply({error:'Invalid body'},400);
+   let size=0,raw='';const decoder=new TextDecoder('utf-8',{fatal:true});
+   while(true){const {done,value}=await reader.read();if(done)break;
+    size+=value.byteLength;if(size>16384){await reader.cancel();return reply({error:'Body too large'},413);}
+    raw+=decoder.decode(value,{stream:true});}
+   body=JSON.parse(raw+decoder.decode());
+  }catch{return reply({error:'Invalid body'},400);}
+  const limits={customer_name:200,customer_email:254,inquiry:4000,contact:300};
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!Object.hasOwn(limits,k))||
+   Object.entries(body).some(([k,v])=>typeof v!=='string'||v.length>limits[k]))
+   return reply({error:'Invalid lead'},400);
+  const name=body.customer_name?.trim(),inquiry=body.inquiry?.trim(),email=body.customer_email?.trim()||null;
+  if(!name||!inquiry||(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
+   return reply({error:'Invalid lead'},400);
+  const row=await env.DB.prepare(`
+   INSERT INTO ape_leads(business_id,customer_name,customer_email,inquiry,contact,status,notes,created_at,email_opt_in,email_unsubscribed)
+   SELECT b.id,?,?,?,?,'new','',CURRENT_TIMESTAMP,0,0
+   FROM ape_customer_sessions s
+   JOIN ape_customer_accounts a ON a.id=s.account_id
+   JOIN ape_businesses b ON b.id=a.application_id
+   WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>unixepoch()
+     AND a.id=? AND b.id=? AND a.status='active' AND b.status='approved'
+   RETURNING id
+  `).bind(name,email,inquiry,body.contact?.trim()||'',await hashToken(tokens[0]),session.accountId,session.applicationId).first();
+  if(!row)return reply({error:'Sign-in required'},401);
+  return reply({id:row.id},201);
+ }catch{return reply({error:'Customer leads unavailable'},503);}
+}
