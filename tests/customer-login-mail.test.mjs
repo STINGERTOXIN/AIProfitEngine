@@ -28,7 +28,7 @@ test('login transport gates and delivery',async()=>{
 });
 
 test('preview delivery requires exact opt-in and links stay in preview',async(t)=>{
- const origin='https://phase9a-customer-leads-20261208.aiprofitengine.pages.dev';
+ const origin='https://phase9a-customer-leads-20261.aiprofitengine.pages.dev';
  const env={CUSTOMER_LOGIN_ENABLED:'true',CUSTOMER_PREVIEW_LOGIN_ENABLED:'true',ONBOARDING_ORIGIN:origin,RESEND_API_KEY:'fake',RESEND_FROM_EMAIL:'test@example.com'};
  const invite={email:'test@example.com',token:'a'.repeat(64),expires:Math.floor(Date.now()/1000)+900};
  let calls=0;
