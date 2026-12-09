@@ -26,3 +26,16 @@ test('login transport gates and delivery',async()=>{
  assert.equal((await sendLoginEmail(env,invite,env.ONBOARDING_ORIGIN)).reason,'transport_failure');
  }finally{globalThis.fetch=original;}
 });
+
+test('preview delivery requires exact opt-in and links stay in preview',async(t)=>{
+ const origin='https://phase9a-customer-leads-20261.aiprofitengine.pages.dev';
+ const env={CUSTOMER_LOGIN_ENABLED:'true',CUSTOMER_PREVIEW_LOGIN_ENABLED:'true',ONBOARDING_ORIGIN:origin,RESEND_API_KEY:'fake',RESEND_FROM_EMAIL:'test@example.com'};
+ const invite={email:'test@example.com',token:'a'.repeat(64),expires:Math.floor(Date.now()/1000)+900};
+ let calls=0;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{calls++;assert.ok(JSON.parse(options.body).text.startsWith('Open '+origin+'/customer-sign-in#token='));return {ok:true};});
+ for(const bad of [{...env,CUSTOMER_PREVIEW_LOGIN_ENABLED:'false'},{...env,ONBOARDING_ORIGIN:'https://evil.pages.dev'},{...env,ONBOARDING_ORIGIN:'https://aiprofitengine.ai'}])assert.equal((await sendLoginEmail(bad,invite,bad.ONBOARDING_ORIGIN)).sent,false);
+ assert.equal((await sendLoginEmail(env,invite,'https://aiprofitengine.ai')).sent,false);
+ assert.equal(calls,0);
+ assert.equal((await sendLoginEmail(env,invite,origin)).sent,true);
+ assert.equal(calls,1);
+});

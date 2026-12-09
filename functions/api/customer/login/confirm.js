@@ -1,8 +1,9 @@
+import {customerLoginOrigin} from '../../../../lib/customer-login-origin.mjs';
 import {exchangeLoginChallenge} from '../../../../lib/customer-login.mjs';
 import {sessionCookie} from '../../../../lib/customer-sessions.mjs';
 const reply=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',...headers}});
 export async function onRequestPost({request,env}){
- if(env.CUSTOMER_LOGIN_ENABLED!=='true'||!env.DB)return reply({error:'Sign-in unavailable'},503);
+ if(env.CUSTOMER_LOGIN_ENABLED!=='true'||!env.DB||!customerLoginOrigin(env)||new URL(request.url).origin!==customerLoginOrigin(env))return reply({error:'Sign-in unavailable'},503);
  if(request.headers.get('Origin')!==new URL(request.url).origin)return reply({error:'Forbidden'},403);
  if(request.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return reply({error:'JSON required'},415);
  const reader=request.body?.getReader();
