@@ -26,3 +26,16 @@ test('valid invitation uses fixed HTTPS link and handles provider failures',asyn
   assert.equal((await sendActivationEmail(env,invite)).reason,'transport_failure');
  } finally {globalThis.fetch=original;}
 });
+
+test('manual redirect policy rejects redirect responses without forwarding credentials',async t=>{
+ let calls=0;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  calls++;
+  assert.equal(url,'https://api.resend.com/emails');
+  assert.equal(options.redirect,'manual');
+  return new Response(null,{status:302,headers:{Location:'https://other.example.invalid/'}});
+ });
+ const result=await sendActivationEmail(env,invite);
+ assert.deepEqual(result,{sent:false,reason:'provider_rejected'});
+ assert.equal(calls,1);
+});

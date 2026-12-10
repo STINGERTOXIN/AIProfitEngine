@@ -46,7 +46,7 @@ test('exact dashboard production Worker stays disabled, claims only allowlisted 
   assert.match(body.text,/https:\/\/aiprofitengine\.ai\/activate#token=[a-f0-9]{64}/);
   return Response.json({id:'mock-only'});
  });
- const env={DB:adapter,INVITATION_RECOVERY_ENABLED:'true',ONBOARDING_ENABLED:'false',AUTO_INVITATIONS_ENABLED:'false',ONBOARDING_ALLOWED_APPLICATION_ID:'18',ONBOARDING_ORIGIN:'https://aiprofitengine.ai',RESEND_API_KEY:'mock-key',RESEND_FROM_EMAIL:'welcome@example.invalid'};
+ const env={DB:adapter,INVITATION_RECOVERY_ENABLED:'true',ONBOARDING_ENABLED:'false',AUTO_INVITATIONS_ENABLED:'false',ONBOARDING_ALLOWED_APPLICATION_ID:'18',ONBOARDING_ORIGIN:'https://aiprofitengine.ai',RESEND_API_KEY:'mock-key',RESEND_FROM_EMAIL:'welcome@example.invalid',INVITATION_MAX_ATTEMPTS:'2'};
  async function run(overrides={}){let task;await worker.scheduled({}, {...env,...overrides},{waitUntil(p){task=p;}});await task;}
  const job=id=>db.prepare('SELECT * FROM ape_invitation_delivery_jobs WHERE application_id=?').get(id);
  const tokens=()=>db.prepare('SELECT COUNT(*) n FROM ape_activation_tokens').get().n;
@@ -55,6 +55,8 @@ test('exact dashboard production Worker stays disabled, claims only allowlisted 
  const enabled={ONBOARDING_ENABLED:'true',AUTO_INVITATIONS_ENABLED:'true'};
  await run({...enabled,ONBOARDING_ALLOWED_APPLICATION_ID:'invalid'});
  await run({...enabled,RESEND_API_KEY:''});
+ await run({...enabled,INVITATION_MAX_ATTEMPTS:undefined});
+ await run({...enabled,INVITATION_MAX_ATTEMPTS:'6'});
  assert.equal(sends,0);assert.equal(job(18).attempts,0);
  assert.equal((await worker.fetch()).status,404);
  await Promise.all([run(enabled),run(enabled)]);
@@ -62,5 +64,14 @@ test('exact dashboard production Worker stays disabled, claims only allowlisted 
  assert.equal(sends,1);assert.equal(job(18).status,'sent');assert.equal(job(18).attempts,1);
  assert.equal(job(17).status,'pending');assert.equal(job(17).attempts,0);
  assert.equal(tokens(),2);
+ // Simulate an operator-authorized retry retaining the first attempt.
+ db.exec("UPDATE ape_invitation_delivery_jobs SET status='pending',next_attempt_at=0 WHERE application_id=18");
+ t.mock.method(globalThis,'fetch',async()=>{sends++;return new Response(null,{status:503});});
+ await Promise.all([run(enabled),run(enabled)]);
+ assert.equal(sends,2);assert.equal(job(18).attempts,2);assert.equal(job(18).status,'failed');
+ // Even an accidental requeue cannot exceed the configured budget.
+ db.exec("UPDATE ape_invitation_delivery_jobs SET status='pending',next_attempt_at=0 WHERE application_id=18");
+ await run(enabled);assert.equal(sends,2);assert.equal(job(18).attempts,2);
+ assert.equal(job(17).attempts,0);
  assert.equal(db.prepare('SELECT COUNT(*) n FROM ape_activation_tokens WHERE revoked_at IS NULL AND consumed_at IS NULL AND expires_at>unixepoch()').get().n,1);
 });
