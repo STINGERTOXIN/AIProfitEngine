@@ -46,3 +46,14 @@ test('create and edit use only intended fields and expired session clears UI',as
  const patch=s.calls.find(c=>c.options.method==='PATCH');assert.deepEqual(JSON.parse(patch.options.body),{id:12,notes:'private',status:'new'});
  assert.equal(s.el('account').hidden,true);assert.equal(s.el('leads').hidden,true);assert.equal(s.el('signin').hidden,false);
 });
+
+test('AI draft controls require explicit confirmation and late output stays hidden after logout',async()=>{
+ let resolve;const pending=new Promise(r=>resolve=r);
+ const s=setup(url=>url.endsWith('/account')?response(account):url.endsWith('/logout')?response({}):url.endsWith('/drafts')?pending:response({leads:[lead],draftsEnabled:true,nextBefore:null}));
+ await s.events.pageshow();
+ const article=s.el('lead-list').children[0], forms=article.querySelectorAll('form');
+ assert.equal(forms.length,2);const form=forms[1], topic=form.querySelectorAll('textarea')[0], consent=form.querySelectorAll('input')[0];
+ topic.value='Quote request';form.fire('submit');await tick();assert.equal(s.calls.filter(x=>x.url.endsWith('/drafts')).length,0);
+ consent.checked=true;form.fire('submit');await tick();const call=s.calls.find(x=>x.url.endsWith('/drafts'));assert.deepEqual(JSON.parse(call.options.body),{id:12,topic:'Quote request',confirmed:true});
+ await s.el('logout').fire('click');resolve(response({draft:'private draft'},201));await tick();assert.equal(s.el('lead-list').children.length,0);
+});
