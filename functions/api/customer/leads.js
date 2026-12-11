@@ -39,7 +39,7 @@ export async function onRequestGet({request,env}){
   if(!results.length)return reply({error:'Sign-in required'},401);
   const rows=results.filter(row=>row.id!==null);
   const leads=rows.slice(0,50);
-  return reply({leads,nextBefore:rows.length>50?leads.at(-1).id:null});
+  return reply({leads,nextBefore:rows.length>50?leads.at(-1).id:null,...(env.CUSTOMER_DRAFTS_ENABLED==='true'&&env.AI?.run&&String(session.applicationId)===env.CUSTOMER_DRAFTS_PILOT_BUSINESS_ID?{draftsEnabled:true}:{})});
  }catch{return reply({error:'Customer leads unavailable'},503);}
 }
 
@@ -134,3 +134,4 @@ export async function onRequestPatch({request,env}){
   return reply({id:row.id});
  }catch{return reply({error:'Customer leads unavailable'},503);}
 }
+
