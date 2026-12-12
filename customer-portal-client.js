@@ -8,7 +8,7 @@
  function clear(){clearLeads();panel.hidden=true;for(const id of ['business','email','plan','state','activated'])el(id).textContent='';}
  function expired(){++generation;clear();status.textContent='Sign-in required.';signin.hidden=false;}
  function node(tag,value){const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value??'');return n;}
- function render(row){
+ function render(row,draftsEnabled=false){
   const article=node('article');article.append(node('h4',row.customer_name),node('p','Email: '+(row.customer_email||'Not provided')),node('p','Contact: '+(row.contact||'Not provided')),node('p',row.inquiry),node('p','Status: '+row.status),node('p','Created: '+row.created_at));
   const edit=node('form'), fs=node('fieldset'), legend=node('legend','Edit lead'), label=node('label','Status'), select=node('select');
   for(const s of ['new','contacted']){const o=node('option',s);o.value=s;select.append(o);}
@@ -17,6 +17,33 @@
   const notesLabel=node('label','Notes'), notes=node('textarea');notes.maxLength=4000;notes.value=row.notes||'';notesLabel.append(notes);
   const save=node('button','Save changes');save.type='submit';fs.append(legend,label,notesLabel,save);edit.append(fs);article.append(edit);
   edit.addEventListener('submit',e=>{e.preventDefault();const body={id:row.id,notes:notes.value};if(['new','contacted'].includes(select.value))body.status=select.value;void write('PATCH',body);});
+  if(draftsEnabled){
+   const df=node('form'), ds=node('fieldset'), topicLabel=node('label','Non-identifying follow-up topic (review before sending to AI)'), topic=node('textarea');
+   topic.maxLength=500;topic.required=true;topicLabel.append(topic);
+   const consentLabel=node('label','I confirm this topic contains no personal or confidential information.'), consent=node('input');consent.type='checkbox';consent.required=true;consentLabel.append(consent);
+   const generate=node('button','Generate AI draft');generate.type='submit';
+   const history=node('button','View saved drafts');history.type='button';
+   const result=node('div');result.setAttribute?.('role','status');
+   ds.append(node('legend','AI follow-up drafts'),node('p','Draft only. No email is sent. One attempt per lead per UTC day; five per pilot business.'),topicLabel,consentLabel,generate,history,result);df.append(ds);article.append(df);
+   async function drafts(create){
+    if(busy||leads.hidden)return;
+    const current=generation;lock(true);result.replaceChildren(node('p','Working…'));
+    try{
+     const r=await request('/api/customer/drafts'+(create?'':'?lead='+encodeURIComponent(row.id)),create?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:row.id,topic:topic.value,confirmed:consent.checked===true})}:{});
+     if(current!==generation)return;
+     if(r.status===401){expired();return;}
+     if(!r.ok){result.replaceChildren(node('p',r.status===429?'Daily limit reached. View saved drafts.':'Draft unavailable. Review topic or try later.'));return;}
+     const data=await r.json();if(current!==generation)return;
+     const drafts=create?[data]:data.drafts;
+     if(!Array.isArray(drafts))throw Error('Unavailable');
+     result.replaceChildren(...(drafts.length?drafts.map(d=>node('p',d.draft)): [node('p','No saved drafts.')]));
+     if(create){topic.value='';consent.checked=false;}
+    }catch{if(current===generation)result.replaceChildren(node('p','Draft unavailable. Check saved drafts before retrying.'));}
+    finally{if(current===generation)lock(false);}
+   }
+   df.addEventListener('submit',e=>{e.preventDefault();if(consent.checked===true)void drafts(true);});
+   history.addEventListener('click',()=>void drafts(false));
+  }
   return article;
  }
  async function loadLeads(current,append=false,notice=''){
@@ -28,7 +55,7 @@
    if(!r.ok)throw Error('Unavailable');
    const data=await r.json();if(current!==generation)return;
    if(!Array.isArray(data.leads))throw Error('Unavailable');
-   const rows=data.leads.map(render);
+   const rows=data.leads.map(row=>render(row,data.draftsEnabled===true));
    if(!append)list.replaceChildren();
    list.append(...rows);cursor=Number.isSafeInteger(data.nextBefore)&&data.nextBefore>0?data.nextBefore:null;
    more.hidden=cursor===null;leads.hidden=false;

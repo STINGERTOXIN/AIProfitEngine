@@ -1,0 +1,17 @@
+name: APE Phase 9B Draft Security
+on:
+  pull_request:
+  push:
+    branches:
+      - phase9b-ai-drafts-20261210
+permissions:
+  contents: read
+jobs:
+  draft-isolation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/phase9a-leads.test.mjs tests/phase9a-portal.test.mjs tests/phase9b-drafts.test.mjs
