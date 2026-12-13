@@ -25,7 +25,8 @@ export async function onRequestGet({request,env}){
   if(env.CUSTOMER_DRAFT_REVIEW_ENABLED==='true'){
    const {results:reviews}=await env.DB.prepare(`SELECT r.draft_id,r.revision,r.action,r.subject,r.body,r.created_at FROM ape_followup_draft_reviews r JOIN ape_followup_drafts d ON d.id=r.draft_id WHERE d.state='ready' AND EXISTS (SELECT 1 ${authorized} AND l.id=d.lead_id AND b.id=d.business_id) AND r.revision=(SELECT MAX(revision) FROM ape_followup_draft_reviews WHERE draft_id=d.id)`).bind(...a.args,id).all();
    const byId=new Map(reviews.map(r=>[r.draft_id,r]));
-   return reply({drafts:results.map(d=>({...d,review:byId.get(d.id)||null})),reviewEnabled:true});
+   const {results:events}=await env.DB.prepare(`SELECT r.draft_id,r.revision,r.action,r.created_at FROM ape_followup_draft_reviews r JOIN ape_followup_drafts d ON d.id=r.draft_id WHERE d.state='ready' AND EXISTS (SELECT 1 ${authorized} AND l.id=d.lead_id AND b.id=d.business_id) ORDER BY r.created_at DESC,r.revision DESC LIMIT 100`).bind(...a.args,id).all();
+   return reply({drafts:results.map(d=>({...d,review:byId.get(d.id)||null,history:events.filter(e=>e.draft_id===d.id)})),reviewEnabled:true});
   }
   return reply({drafts:results});
  }catch{return reply({error:'Drafts unavailable'},503);}
