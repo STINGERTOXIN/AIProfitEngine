@@ -22,6 +22,11 @@ export async function onRequestGet({request,env}){
   const row=await env.DB.prepare('SELECT l.id '+authorized).bind(...a.args,id).first();
   if(!row)return reply({error:'Lead not found'},404);
   const {results}=await env.DB.prepare(`SELECT d.id,d.draft,d.created_at FROM ape_followup_drafts d JOIN ape_leads l2 ON l2.id=d.lead_id AND l2.business_id=d.business_id WHERE d.state='ready' AND EXISTS (SELECT 1 ${authorized} AND l.id=d.lead_id AND b.id=d.business_id) ORDER BY d.id DESC LIMIT 20`).bind(...a.args,id).all();
+  if(env.CUSTOMER_DRAFT_REVIEW_ENABLED==='true'){
+   const {results:reviews}=await env.DB.prepare(`SELECT r.draft_id,r.revision,r.action,r.subject,r.body,r.created_at FROM ape_followup_draft_reviews r JOIN ape_followup_drafts d ON d.id=r.draft_id WHERE d.state='ready' AND EXISTS (SELECT 1 ${authorized} AND l.id=d.lead_id AND b.id=d.business_id) AND r.revision=(SELECT MAX(revision) FROM ape_followup_draft_reviews WHERE draft_id=d.id)`).bind(...a.args,id).all();
+   const byId=new Map(reviews.map(r=>[r.draft_id,r]));
+   return reply({drafts:results.map(d=>({...d,review:byId.get(d.id)||null})),reviewEnabled:true});
+  }
   return reply({drafts:results});
  }catch{return reply({error:'Drafts unavailable'},503);}
 }
@@ -68,3 +73,42 @@ export async function onRequestPost({request,env}){
  }
 }
 
+
+export async function onRequestPatch({request,env}){
+ try{
+  if(env.CUSTOMER_DRAFT_REVIEW_ENABLED!=='true')return reply({error:'Review unavailable'},503);
+  const a=await access(request,env);if(a.error)return a.error;
+  const url=new URL(request.url);
+  if(request.headers.get('Origin')!==url.origin)return reply({error:'Forbidden'},403);
+  if(url.search||!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))return reply({error:'Invalid request'},400);
+  let input;
+  try{
+   const reader=request.body?.getReader();if(!reader)return reply({error:'Invalid body'},400);
+   const decoder=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
+   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>32768){await reader.cancel();return reply({error:'Body too large'},413);}raw+=decoder.decode(value,{stream:true});}
+   input=JSON.parse(raw+decoder.decode());
+  }catch{return reply({error:'Invalid body'},400);}
+  const validId=n=>Number.isSafeInteger(n)&&n>0;
+  if(!input||typeof input!=='object'||Array.isArray(input)||!validId(input.id)||!validId(input.lead)||!Number.isSafeInteger(input.revision)||input.revision<0||input.revision>=Number.MAX_SAFE_INTEGER||!['save','approve','reject'].includes(input.action))return reply({error:'Invalid review'},400);
+  const {id,lead,revision,action}=input;
+  const allowed=action==='save'?['id','lead','revision','action','subject','body']:['id','lead','revision','action'];
+  if(Object.keys(input).some(k=>!allowed.includes(k)))return reply({error:'Invalid review'},400);
+  if(action==='save'&&(typeof input.subject!=='string'||typeof input.body!=='string'||!input.subject.trim()||!input.body.trim()||input.subject.length>200||input.body.length>4000||/[\x00-\x1f\x7f]/.test(input.subject)||/\x00/.test(input.body)))return reply({error:'Invalid content'},400);
+  const owned=`EXISTS (SELECT 1 ${authorized} AND l.id=d.lead_id AND b.id=d.business_id)`;
+  const existing=await env.DB.prepare(`SELECT d.id FROM ape_followup_drafts d WHERE d.id=? AND d.state='ready' AND ${owned}`).bind(id,...a.args,lead).first();
+  if(!existing)return reply({error:'Draft not found'},404);
+  // A revision is the audit record and current-state snapshot in one atomic insert.
+  const saved=action==='save'
+   ?await env.DB.prepare(`INSERT INTO ape_followup_draft_reviews(draft_id,revision,actor_account_id,action,subject,body)
+    SELECT d.id,?+1,?,'save',?,? FROM ape_followup_drafts d WHERE d.id=? AND d.state='ready' AND ${owned}
+    AND COALESCE((SELECT MAX(revision) FROM ape_followup_draft_reviews WHERE draft_id=d.id),0)=?
+    ON CONFLICT(draft_id,revision) DO NOTHING RETURNING revision,action,subject,body`).bind(revision,a.args[1],input.subject.trim(),input.body.trim(),id,...a.args,lead,revision).first()
+   :await env.DB.prepare(`INSERT INTO ape_followup_draft_reviews(draft_id,revision,actor_account_id,action,subject,body)
+    SELECT d.id,r.revision+1,?,?,r.subject,r.body FROM ape_followup_drafts d JOIN ape_followup_draft_reviews r ON r.draft_id=d.id
+    WHERE d.id=? AND d.state='ready' AND ${owned} AND r.revision=? AND r.action='save'
+    AND r.revision=(SELECT MAX(revision) FROM ape_followup_draft_reviews WHERE draft_id=d.id)
+    ON CONFLICT(draft_id,revision) DO NOTHING RETURNING revision,action,subject,body`).bind(a.args[1],action,id,...a.args,lead,revision).first();
+  if(!saved)return reply({error:'Review changed or unavailable. Refresh saved drafts.'},409);
+  return reply({review:saved});
+ }catch{return reply({error:'Review unavailable'},503);}
+}
