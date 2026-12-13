@@ -24,7 +24,7 @@
    const generate=node('button','Generate AI draft');generate.type='submit';
    const history=node('button','View saved drafts');history.type='button';
    const result=node('div');result.setAttribute?.('role','status');
-   ds.append(node('legend','AI follow-up drafts'),node('p','Draft only. No email is sent. One attempt per lead per UTC day; five per pilot business.'),topicLabel,consentLabel,generate,history,result);df.append(ds);article.append(df);
+   ds.append(node('legend','AI follow-up drafts'),node('p','Draft only. No email is sent. One attempt per lead per UTC day; five per pilot business.'),topicLabel,consentLabel,generate,history);df.append(ds);article.append(df,result);
    function reviewCard(d){
     const card=node('fieldset'), original=node('pre',d.draft), review=d.review;
     original.style.whiteSpace='pre-wrap';
@@ -85,7 +85,7 @@
      const drafts=create?[data]:data.drafts;
      if(!Array.isArray(drafts))throw Error('Unavailable');
      result.replaceChildren(...(drafts.length?drafts.map(d=>data.reviewEnabled===true?reviewCard(d):node('p',d.draft)): [node('p','No saved drafts.')]));
-     if(create){topic.value='';consent.checked=false;result.append(node('p','Use View saved drafts to open review controls when available.'));}
+     if(create){topic.value='';consent.checked=false;}
     }catch{if(current===generation)result.replaceChildren(node('p','Draft unavailable. Check saved drafts before retrying.'));}
     finally{if(current===generation)lock(false);}
    }
