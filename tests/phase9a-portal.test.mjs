@@ -5,6 +5,7 @@ import vm from 'node:vm';
 const source=readFileSync(new URL('../customer-portal-client.js',import.meta.url),'utf8');
 class Element {
  constructor(tag='div'){this.tag=tag;this.children=[];this.events={};this.hidden=true;this.textContent='';this.value='';this.style={};}
+ setAttribute(name,value){this[name]=String(value);}
  prepend(...items){this.children.unshift(...items);}
  append(...items){this.children.push(...items);}
  replaceChildren(...items){this.children=[...items];}
