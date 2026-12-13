@@ -32,6 +32,7 @@
     const subjectLabel=node('label','Subject'), subject=node('input');subject.type='text';subject.maxLength=200;subject.value=review?.subject||'';
     const bodyLabel=node('label','Message'), body=node('textarea');body.maxLength=4000;body.rows=8;body.value=review?.body||'';
     subjectLabel.append(subject);bodyLabel.append(body);
+    const historyList=node('ul');for(const entry of (d.history||[]))historyList.append(node('li','Revision '+entry.revision+' — '+entry.action+' — '+entry.created_at));
     const state=node('p'), notice=node('p');notice.setAttribute('role','status');
     const saveReview=node('button','Save draft'), approve=node('button','Approve saved draft'), reject=node('button','Reject saved draft'), copy=node('button','Copy subject and message');
     for(const button of [saveReview,approve,reject,copy])button.type='button';
@@ -58,7 +59,7 @@
       if(!r.ok){notice.textContent=r.status===409?'Draft changed. Copy any unsaved text, then reload saved drafts.':'Review not confirmed. Check saved drafts before retrying.';return;}
       const data=await r.json();if(epoch!==generation)return;
       if(!data.review)throw Error('Review unavailable');
-      currentReview=data.review;subject.value=currentReview.subject;body.value=currentReview.body;notice.textContent='Review saved. No email sent.';
+      currentReview=data.review;subject.value=currentReview.subject;body.value=currentReview.body;notice.textContent='Review saved. No email sent.';historyList.prepend(node('li','Revision '+currentReview.revision+' — '+currentReview.action+' — just now'));
      }catch{if(epoch===generation)notice.textContent='Review not confirmed. Check saved drafts before retrying.';}
      finally{if(epoch===generation){lock(false);sync();}}
     }
@@ -70,7 +71,7 @@
      try{await navigator.clipboard.writeText('Subject: '+subject.value+'\\n\\n'+body.value);if(epoch===generation)notice.textContent='Copied.';}
      catch{if(epoch===generation)notice.textContent='Copy unavailable. Select and copy the text manually.';}
     });
-    card.append(title,node('p','Original AI draft'),original,state,subjectLabel,bodyLabel,saveReview,approve,reject,copy,notice);sync();return card;
+    card.append(title,node('p','Original AI draft'),original,state,subjectLabel,bodyLabel,saveReview,approve,reject,copy,notice,node('p','Recent review history'),historyList);sync();return card;
    }
    async function drafts(create){
     if(busy||leads.hidden)return;
