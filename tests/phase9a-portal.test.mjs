@@ -4,9 +4,11 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../customer-portal-client.js',import.meta.url),'utf8');
 class Element {
- constructor(tag='div'){this.tag=tag;this.children=[];this.events={};this.hidden=true;this.textContent='';this.value='';}
+ constructor(tag='div'){this.tag=tag;this.children=[];this.events={};this.hidden=true;this.textContent='';this.value='';this.style={};}
+ setAttribute(name,value){this[name]=String(value);}
+ prepend(...items){this.children.unshift(...items);}
  append(...items){this.children.push(...items);}
- replaceChildren(){this.children=[];}
+ replaceChildren(...items){this.children=[...items];}
  reset(){this.values={};}
  querySelectorAll(tag){return this.children.flatMap(c=>[...(c.tag===tag?[c]:[]),...c.querySelectorAll(tag)]);}
  addEventListener(type,fn){this.events[type]=fn;}
@@ -17,10 +19,10 @@ const lead={id:12,customer_name:'<img src=x onerror=alert(1)>',status:'new',note
 const response=(body,status=200)=>({status,ok:status>=200&&status<300,json:async()=>body});
 const tick=()=>new Promise(r=>setImmediate(r));
 function setup(handler){
- const elements=new Map(),events={},calls=[];
+ const elements=new Map(),events={},calls=[],copied=[];
  const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
- vm.runInNewContext(source,{document:{getElementById:el,createElement:tag=>new Element(tag)},addEventListener:(k,f)=>events[k]=f,fetch:async(url,options)=>{calls.push({url,options});return handler(url,options);},FormData:class{constructor(form){return Object.entries(form.values||{});}}});
- return {el,events,calls};
+ vm.runInNewContext(source,{navigator:{clipboard:{writeText:async text=>{copied.push(text);}}},document:{getElementById:el,createElement:tag=>new Element(tag)},addEventListener:(k,f)=>events[k]=f,fetch:async(url,options)=>{calls.push({url,options});return handler(url,options);},FormData:class{constructor(form){return Object.entries(form.values||{});}}});
+ return {el,events,calls,copied};
 }
 test('disabled leads remain hidden and account remains available',async()=>{
  const s=setup(url=>url.endsWith('/account')?response(account):response({},503));
@@ -56,4 +58,28 @@ test('AI draft controls require explicit confirmation and late output stays hidd
  topic.value='Quote request';form.fire('submit');await tick();assert.equal(s.calls.filter(x=>x.url.endsWith('/drafts')).length,0);
  consent.checked=true;form.fire('submit');await tick();const call=s.calls.find(x=>x.url.endsWith('/drafts'));assert.deepEqual(JSON.parse(call.options.body),{id:12,topic:'Quote request',confirmed:true});
  await s.el('logout').fire('click');resolve(response({draft:'private draft'},201));await tick();assert.equal(s.el('lead-list').children.length,0);
+});
+
+test('draft review controls save distinct fields and approve only saved revisions',async()=>{
+ const original='<img src=x onerror=alert(1)>';
+ const s=setup((url,o)=>url.endsWith('/account')?response(account):url.endsWith('/logout')?response({}):url.includes('/drafts?')?response({reviewEnabled:true,drafts:[{id:7,draft:original,review:null,history:[]}]}):url.endsWith('/drafts')&&o.method==='PATCH'?(()=>{const p=JSON.parse(o.body);return response({review:{revision:p.revision+1,action:p.action,subject:'Subject',body:'Message'}});})():response({leads:[lead],draftsEnabled:true,nextBefore:null}));
+ await s.events.pageshow();
+ const article=s.el('lead-list').children[0];
+ const button=label=>article.querySelectorAll('button').find(b=>b.textContent===label);
+ button('View saved drafts').fire('click');await tick();
+ assert.equal(article.querySelectorAll('pre')[0].textContent,original);
+ assert.equal(button('Approve saved draft').disabled,true);
+ const subject=article.querySelectorAll('input').find(n=>n.type==='text');
+ const body=article.querySelectorAll('textarea').at(-1);
+ subject.value='Subject';body.value='Message';body.fire('input');
+ assert.equal(button('Approve saved draft').disabled,true);
+ button('Save draft').fire('click');await tick();
+ assert.equal(button('Approve saved draft').disabled,false);
+ button('Approve saved draft').fire('click');await tick();
+ assert.equal(button('Approve saved draft').disabled,true);
+ const mutations=s.calls.filter(c=>c.options.method==='PATCH').map(c=>JSON.parse(c.options.body));
+ assert.deepEqual(mutations,[{id:7,lead:12,revision:0,action:'save',subject:'Subject',body:'Message'},{id:7,lead:12,revision:1,action:'approve'}]);
+ assert.equal(s.calls.filter(c=>c.options.method==='POST').length,0);
+ button('Copy subject and message').fire('click');await tick();assert.deepEqual(s.copied,['Subject: Subject\n\nMessage']);
+ await s.el('logout').fire('click');assert.equal(s.el('lead-list').children.length,0);
 });
