@@ -19,10 +19,10 @@ const lead={id:12,customer_name:'<img src=x onerror=alert(1)>',status:'new',note
 const response=(body,status=200)=>({status,ok:status>=200&&status<300,json:async()=>body});
 const tick=()=>new Promise(r=>setImmediate(r));
 function setup(handler){
- const elements=new Map(),events={},calls=[];
+ const elements=new Map(),events={},calls=[],copied=[];
  const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
- vm.runInNewContext(source,{document:{getElementById:el,createElement:tag=>new Element(tag)},addEventListener:(k,f)=>events[k]=f,fetch:async(url,options)=>{calls.push({url,options});return handler(url,options);},FormData:class{constructor(form){return Object.entries(form.values||{});}}});
- return {el,events,calls};
+ vm.runInNewContext(source,{navigator:{clipboard:{writeText:async text=>{copied.push(text);}}},document:{getElementById:el,createElement:tag=>new Element(tag)},addEventListener:(k,f)=>events[k]=f,fetch:async(url,options)=>{calls.push({url,options});return handler(url,options);},FormData:class{constructor(form){return Object.entries(form.values||{});}}});
+ return {el,events,calls,copied};
 }
 test('disabled leads remain hidden and account remains available',async()=>{
  const s=setup(url=>url.endsWith('/account')?response(account):response({},503));
@@ -80,5 +80,6 @@ test('draft review controls save distinct fields and approve only saved revision
  const mutations=s.calls.filter(c=>c.options.method==='PATCH').map(c=>JSON.parse(c.options.body));
  assert.deepEqual(mutations,[{id:7,lead:12,revision:0,action:'save',subject:'Subject',body:'Message'},{id:7,lead:12,revision:1,action:'approve'}]);
  assert.equal(s.calls.filter(c=>c.options.method==='POST').length,0);
+ button('Copy subject and message').fire('click');await tick();assert.deepEqual(s.copied,['Subject: Subject\n\nMessage']);
  await s.el('logout').fire('click');assert.equal(s.el('lead-list').children.length,0);
 });
