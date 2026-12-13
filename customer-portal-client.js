@@ -25,6 +25,53 @@
    const history=node('button','View saved drafts');history.type='button';
    const result=node('div');result.setAttribute?.('role','status');
    ds.append(node('legend','AI follow-up drafts'),node('p','Draft only. No email is sent. One attempt per lead per UTC day; five per pilot business.'),topicLabel,consentLabel,generate,history,result);df.append(ds);article.append(df);
+   function reviewCard(d){
+    const card=node('fieldset'), original=node('pre',d.draft), review=d.review;
+    original.style.whiteSpace='pre-wrap';
+    const title=node('legend','Saved draft #'+d.id);
+    const subjectLabel=node('label','Subject'), subject=node('input');subject.type='text';subject.maxLength=200;subject.value=review?.subject||'';
+    const bodyLabel=node('label','Message'), body=node('textarea');body.maxLength=4000;body.rows=8;body.value=review?.body||'';
+    subjectLabel.append(subject);bodyLabel.append(body);
+    const state=node('p'), notice=node('p');notice.setAttribute('role','status');
+    const saveReview=node('button','Save draft'), approve=node('button','Approve saved draft'), reject=node('button','Reject saved draft'), copy=node('button','Copy subject and message');
+    for(const button of [saveReview,approve,reject,copy])button.type='button';
+    let currentReview=review;
+    const statusText=()=>currentReview?(currentReview.action==='approve'?'Approved':currentReview.action==='reject'?'Rejected':'Saved — awaiting review'):'Unreviewed';
+    function sync(){
+     const dirty=subject.value!== (currentReview?.subject||'')||body.value!==(currentReview?.body||'');
+     state.textContent=statusText()+(dirty?' (unsaved changes)':'');
+     approve.disabled=reject.disabled=dirty||currentReview?.action!=='save';
+     saveReview.disabled=!subject.value.trim()||!body.value.trim();
+    }
+    subject.addEventListener('input',sync);body.addEventListener('input',sync);
+    async function update(action){
+     if(busy||leads.hidden)return;
+     const epoch=generation;
+     const payload={id:d.id,lead:row.id,revision:currentReview?.revision||0,action};
+     if(action==='save'){payload.subject=subject.value;payload.body=body.value;}
+     else if(subject.value!==currentReview?.subject||body.value!==currentReview?.body||currentReview?.action!=='save')return;
+     lock(true);notice.textContent='Saving review…';
+     try{
+      const r=await request('/api/customer/drafts',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      if(epoch!==generation)return;
+      if(r.status===401){expired();return;}
+      if(!r.ok){notice.textContent=r.status===409?'Draft changed. Copy any unsaved text, then reload saved drafts.':'Review not confirmed. Check saved drafts before retrying.';return;}
+      const data=await r.json();if(epoch!==generation)return;
+      if(!data.review)throw Error('Review unavailable');
+      currentReview=data.review;subject.value=currentReview.subject;body.value=currentReview.body;notice.textContent='Review saved. No email sent.';
+     }catch{if(epoch===generation)notice.textContent='Review not confirmed. Check saved drafts before retrying.';}
+     finally{if(epoch===generation){lock(false);sync();}}
+    }
+    saveReview.addEventListener('click',()=>void update('save'));
+    approve.addEventListener('click',()=>void update('approve'));
+    reject.addEventListener('click',()=>void update('reject'));
+    copy.addEventListener('click',async()=>{
+     const epoch=generation;
+     try{await navigator.clipboard.writeText('Subject: '+subject.value+'\\n\\n'+body.value);if(epoch===generation)notice.textContent='Copied.';}
+     catch{if(epoch===generation)notice.textContent='Copy unavailable. Select and copy the text manually.';}
+    });
+    card.append(title,node('p','Original AI draft'),original,state,subjectLabel,bodyLabel,saveReview,approve,reject,copy,notice);sync();return card;
+   }
    async function drafts(create){
     if(busy||leads.hidden)return;
     const current=generation;lock(true);result.replaceChildren(node('p','Working…'));
@@ -36,8 +83,8 @@
      const data=await r.json();if(current!==generation)return;
      const drafts=create?[data]:data.drafts;
      if(!Array.isArray(drafts))throw Error('Unavailable');
-     result.replaceChildren(...(drafts.length?drafts.map(d=>node('p',d.draft)): [node('p','No saved drafts.')]));
-     if(create){topic.value='';consent.checked=false;}
+     result.replaceChildren(...(drafts.length?drafts.map(d=>data.reviewEnabled===true?reviewCard(d):node('p',d.draft)): [node('p','No saved drafts.')]));
+     if(create){topic.value='';consent.checked=false;result.append(node('p','Use View saved drafts to open review controls when available.'));}
     }catch{if(current===generation)result.replaceChildren(node('p','Draft unavailable. Check saved drafts before retrying.'));}
     finally{if(current===generation)lock(false);}
    }
