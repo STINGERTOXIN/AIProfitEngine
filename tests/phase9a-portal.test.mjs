@@ -83,3 +83,15 @@ test('draft review controls save distinct fields and approve only saved revision
  button('Copy subject and message').fire('click');await tick();assert.deepEqual(s.copied,['Subject: Subject\n\nMessage']);
  await s.el('logout').fire('click');assert.equal(s.el('lead-list').children.length,0);
 });
+
+test('filter loaded leads without network calls or changing records; reset on logout',async()=>{
+ const s=setup(url=>url.endsWith('/account')?response(account):url.endsWith('/logout')?response({}):response({leads:[lead,{...lead,id:13,status:'contacted'}],nextBefore:12}));
+ await s.events.pageshow();
+ const filter=s.el('lead-filter'), list=s.el('lead-list'), summary=s.el('lead-summary');
+ assert.equal(summary.textContent,'Showing 2 of 2 loaded leads; load older leads for more.');
+ const count=s.calls.length;filter.value='contacted';filter.fire('change');
+ assert.equal(list.children[0].hidden,true);assert.equal(list.children[1].hidden,false);
+ assert.equal(summary.textContent,'Showing 1 of 2 loaded leads; load older leads for more.');
+ assert.equal(s.calls.length,count);
+ await s.el('logout').fire('click');assert.equal(summary.textContent,'');assert.equal(filter.value,'all');
+});
