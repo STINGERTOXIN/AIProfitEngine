@@ -68,7 +68,7 @@
     reject.addEventListener('click',()=>void update('reject'));
     copy.addEventListener('click',async()=>{
      const epoch=generation;
-     try{await navigator.clipboard.writeText('Subject: '+subject.value+'\\n\\n'+body.value);if(epoch===generation)notice.textContent='Copied.';}
+     try{await navigator.clipboard.writeText('Subject: '+subject.value+'\n\n'+body.value);if(epoch===generation)notice.textContent='Copied.';}
      catch{if(epoch===generation)notice.textContent='Copy unavailable. Select and copy the text manually.';}
     });
     card.append(title,node('p','Original AI draft'),original,state,subjectLabel,bodyLabel,saveReview,approve,reject,copy,notice,node('p','Recent review history'),historyList);sync();return card;
