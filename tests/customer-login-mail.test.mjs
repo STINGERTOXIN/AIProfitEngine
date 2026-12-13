@@ -49,3 +49,13 @@ test('Phase 9C preview login is restricted to exact origin, review flag and test
  assert.equal(calls,0);
  assert.equal((await sendLoginEmail(env,invite,origin)).sent,true);assert.equal(calls,1);
 });
+
+test('Phase 9D preview login is restricted to exact origin, review flag and test business',async(t)=>{
+ const origin='https://phase9d-pilot-dashboard-2026.aiprofitengine.pages.dev';
+ const env={CUSTOMER_LOGIN_ENABLED:'true',CUSTOMER_PREVIEW_LOGIN_ENABLED:'true',CUSTOMER_DRAFT_REVIEW_ENABLED:'true',CUSTOMER_DRAFTS_PILOT_BUSINESS_ID:'9001',ONBOARDING_ORIGIN:origin,RESEND_API_KEY:'fake',RESEND_FROM_EMAIL:'test@example.com'};
+ const invite={email:'test@example.com',token:'a'.repeat(64),expires:Math.floor(Date.now()/1000)+900};
+ let calls=0;t.mock.method(globalThis,'fetch',async(url,options)=>{calls++;assert.ok(JSON.parse(options.body).text.startsWith('Open '+origin+'/customer-sign-in#token='));return {ok:true};});
+ for(const bad of [{...env,CUSTOMER_DRAFT_REVIEW_ENABLED:'false'},{...env,CUSTOMER_DRAFTS_PILOT_BUSINESS_ID:'18'},{...env,CUSTOMER_PREVIEW_LOGIN_ENABLED:'false'},{...env,ONBOARDING_ORIGIN:'https://evil.pages.dev'}])assert.equal((await sendLoginEmail(bad,invite,bad.ONBOARDING_ORIGIN)).sent,false);
+ assert.equal(calls,0);
+ assert.equal((await sendLoginEmail(env,invite,origin)).sent,true);assert.equal(calls,1);
+});
