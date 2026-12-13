@@ -47,6 +47,8 @@ test('draft review is scoped, versioned, immutable and does not invoke AI',async
  assert.equal(read.drafts[0].review.action,'save');
  assert.equal(read.drafts[0].review.subject,'Updated');
  assert.equal(read.drafts[0].draft,'Original');
+ assert.deepEqual(read.drafts[0].history.map(e=>e.action),['save','approve','save']);
+ const old=await (await get(1)).json();assert.equal('review' in old.drafts[0],false);assert.equal('history' in old.drafts[0],false);
  assert.equal((await patch({id:1,lead:1,revision:3,action:'reject'})).status,200);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM ape_followup_draft_reviews').get().n,4);
  assert.throws(()=>sql.exec("UPDATE ape_followup_draft_reviews SET action='approve'"));
