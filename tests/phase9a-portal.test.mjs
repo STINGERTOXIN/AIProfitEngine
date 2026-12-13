@@ -7,7 +7,7 @@ class Element {
  constructor(tag='div'){this.tag=tag;this.children=[];this.events={};this.hidden=true;this.textContent='';this.value='';this.style={};}
  prepend(...items){this.children.unshift(...items);}
  append(...items){this.children.push(...items);}
- replaceChildren(){this.children=[];}
+ replaceChildren(...items){this.children=[...items];}
  reset(){this.values={};}
  querySelectorAll(tag){return this.children.flatMap(c=>[...(c.tag===tag?[c]:[]),...c.querySelectorAll(tag)]);}
  addEventListener(type,fn){this.events[type]=fn;}
