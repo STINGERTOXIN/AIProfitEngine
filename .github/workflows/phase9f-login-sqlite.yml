@@ -39,6 +39,6 @@ jobs:
       - name: Install pinned Pages compiler and local emulator
         run: npm install --no-save --package-lock=false --no-audit --no-fund wrangler@3.114.17 miniflare@4.20260730.0
       - name: Compile Pages Functions locally (no deploy)
-        run: npx --no-install wrangler pages functions build functions --outfile "$RUNNER_TEMP/ape-pages-worker.mjs" --compatibility-date 2026-01-01
+        run: npx --no-install wrangler pages functions build functions --outdir "$RUNNER_TEMP/ape-pages-worker" --compatibility-date 2026-01-01
       - name: Test compiled Pages worker with disposable D1
-        run: APE_PAGES_TEST_BUNDLE="$RUNNER_TEMP/ape-pages-worker.mjs" node --test tests/customer-login-pages-bundle.test.mjs
+        run: APE_PAGES_TEST_BUNDLE="$RUNNER_TEMP/ape-pages-worker/index.js" node --test tests/customer-login-pages-bundle.test.mjs
