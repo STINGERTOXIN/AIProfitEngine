@@ -31,14 +31,17 @@ for(const [profile,diagnostics,compatibilityDate,extraAccounts] of [
   }
   unexpected++;return new Response(null,{status:403});
  };
- const mf=new runtime.Miniflare({
-  modules:true,modulesRoot:dirname(bundle),scriptPath:bundle,modulesRules:[{type:'ESModule',include:['**/*.js'],fallthrough:true}],
+ const options={
+  modules:true,modulesRoot:dirname(bundle),scriptPath:bundle,
+  ...(extraAccounts?{}:{modulesRules:[{type:'ESModule',include:['**/*.js'],fallthrough:true}]}),
   compatibilityDate,d1Databases:['DB'],
   serviceBindings:{ASSETS:()=>new Response(null,{status:404})},
   bindings:{CUSTOMER_LOGIN_ENABLED:'true',ONBOARDING_ORIGIN:origin,LOGIN_RATE_LIMIT_SECRET:'a'.repeat(64),
    RESEND_API_KEY:'synthetic-only-not-a-real-key',RESEND_FROM_EMAIL:'sender@example.invalid',CUSTOMER_LOGIN_DIAGNOSTICS_ENABLED:diagnostics},
   ...(mock?{fetchMock:mock}:{outboundService}),cf:false
- });
+ };
+ // The v5 constructor requires the converted worker manifest.
+ const mf=new runtime.Miniflare(extraAccounts?runtime.convertV4MiniflareOptions(options):options);
  try{
   const db=await mf.getD1Database('DB');
   await db.prepare("CREATE TABLE ape_businesses(id INTEGER PRIMARY KEY,status TEXT NOT NULL)").run();
