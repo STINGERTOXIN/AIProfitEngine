@@ -20,16 +20,24 @@ for(const [profile,diagnostics,compatibilityDate,extraAccounts] of [
  test('compiled Pages routing and background sign-in pipeline: '+profile,{timeout:30000},async()=>{
  const bundle=extraAccounts?productionProfileBundle:normalBundle;
  const runtime=extraAccounts?await import('miniflare-prod-profile'):{Miniflare,createFetchMock};
- const mock=runtime.createFetchMock();
- mock.disableNetConnect();
- mock.get('https://api.resend.com').intercept({method:'POST',path:'/emails'}).reply(200,'{}');
+ const mock=extraAccounts?null:createFetchMock();
+ let simulated=0,unexpected=0;
+ if(mock){mock.disableNetConnect();mock.get('https://api.resend.com').intercept({method:'POST',path:'/emails'}).reply(200,'{}');}
+ // Miniflare 5 replaces fetchMock with outboundService. Never forward a request.
+ const outboundService=async request=>{
+  if(request.url==='https://api.resend.com/emails'&&request.method==='POST'&&request.headers.get('Authorization')==='Bearer synthetic-only-not-a-real-key'){
+   const body=await request.json();
+   if(body.to?.length===1&&body.to[0]===email){simulated++;return Response.json({});}
+  }
+  unexpected++;return new Response(null,{status:403});
+ };
  const mf=new runtime.Miniflare({
   modules:true,modulesRoot:dirname(bundle),scriptPath:bundle,modulesRules:[{type:'ESModule',include:['**/*.js'],fallthrough:true}],
   compatibilityDate,d1Databases:['DB'],
   serviceBindings:{ASSETS:()=>new Response(null,{status:404})},
   bindings:{CUSTOMER_LOGIN_ENABLED:'true',ONBOARDING_ORIGIN:origin,LOGIN_RATE_LIMIT_SECRET:'a'.repeat(64),
    RESEND_API_KEY:'synthetic-only-not-a-real-key',RESEND_FROM_EMAIL:'sender@example.invalid',CUSTOMER_LOGIN_DIAGNOSTICS_ENABLED:diagnostics},
-  fetchMock:mock
+  ...(mock?{fetchMock:mock}:{outboundService}),cf:false
  });
  try{
   const db=await mf.getD1Database('DB');
@@ -56,13 +64,13 @@ for(const [profile,diagnostics,compatibilityDate,extraAccounts] of [
   assert.deepEqual(await post.json(),{ok:true});
   const until=Date.now()+10000;
   while(Date.now()<until){
-   if(await count(db)===1&&mock.pendingInterceptors().length===0)break;
+   if(await count(db)===1&&(mock?mock.pendingInterceptors().length===0:simulated===1))break;
    await sleep(50);
   }
   const rate=await db.prepare('SELECT COUNT(*) AS n,MAX(attempts) AS max FROM ape_login_rate_limits').first();
   assert.equal(rate.n,3);assert.equal(rate.max,1);
   assert.equal(await count(db),1,'compiled Pages handler failed to create a challenge after generic acceptance');
-  mock.assertNoPendingInterceptors();
- }finally{await mf.dispose();await mock.close();}
+  if(mock)mock.assertNoPendingInterceptors();else{assert.equal(simulated,1);assert.equal(unexpected,0);}
+ }finally{await mf.dispose();if(mock)await mock.close();}
  });
 }
