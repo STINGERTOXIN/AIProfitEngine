@@ -1,15 +1,19 @@
 (() => {
  const el=id=>document.getElementById(id), status=el('status'), panel=el('account'), signin=el('signin'), logout=el('logout');
  const leads=el('leads'), list=el('lead-list'), form=el('lead-create'), fields=el('lead-fields'), message=el('lead-status'), more=el('lead-more'), refresh=el('lead-refresh');
+ const filter=el('lead-filter'), summary=el('lead-summary');
  let generation=0, cursor=null, busy=false;
+ const leadStates=new Map();
+ function applyFilter(){let visible=0;for(const [article,state] of leadStates){article.hidden=filter.value&&filter.value!=='all'&&filter.value!==state;if(!article.hidden)visible++;}summary.textContent=`Showing ${visible} of ${leadStates.size} loaded leads`+(cursor!==null?'; load older leads for more.':'.');}
+ filter.addEventListener('change',applyFilter);
  const request=(url,options={})=>fetch(url,{credentials:'same-origin',cache:'no-store',redirect:'error',...options});
- function lock(value){busy=value;fields.disabled=value;more.disabled=value;refresh.disabled=value;for(const f of list.querySelectorAll('fieldset'))f.disabled=value;}
- function clearLeads(){leads.hidden=true;list.replaceChildren();form.reset();message.textContent='';cursor=null;more.hidden=true;lock(true);}
+ function lock(value){busy=value;fields.disabled=value;filter.disabled=value;more.disabled=value;refresh.disabled=value;for(const f of list.querySelectorAll('fieldset'))f.disabled=value;}
+ function clearLeads(){leads.hidden=true;list.replaceChildren();leadStates.clear();filter.value='all';summary.textContent='';form.reset();message.textContent='';cursor=null;more.hidden=true;lock(true);}
  function clear(){clearLeads();panel.hidden=true;for(const id of ['business','email','plan','state','activated'])el(id).textContent='';}
  function expired(){++generation;clear();status.textContent='Sign-in required.';signin.hidden=false;}
  function node(tag,value){const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value??'');return n;}
  function render(row,draftsEnabled=false){
-  const article=node('article');article.append(node('h4',row.customer_name),node('p','Email: '+(row.customer_email||'Not provided')),node('p','Contact: '+(row.contact||'Not provided')),node('p',row.inquiry),node('p','Status: '+row.status),node('p','Created: '+row.created_at));
+  const article=node('article');article.hidden=false;article.append(node('h4',row.customer_name),node('p','Email: '+(row.customer_email||'Not provided')),node('p','Contact: '+(row.contact||'Not provided')),node('p',row.inquiry),node('p','Status: '+row.status),node('p','Created: '+row.created_at));
   const edit=node('form'), fs=node('fieldset'), legend=node('legend','Edit lead'), label=node('label','Status'), select=node('select');
   for(const s of ['new','contacted']){const o=node('option',s);o.value=s;select.append(o);}
   if(!['new','contacted'].includes(row.status)){const o=node('option',row.status);o.value=row.status;o.disabled=true;select.append(o);}
@@ -42,7 +46,7 @@
      const dirty=subject.value!== (currentReview?.subject||'')||body.value!==(currentReview?.body||'');
      state.textContent=statusText()+(dirty?' (unsaved changes)':'');
      approve.disabled=reject.disabled=dirty||currentReview?.action!=='save';
-     saveReview.disabled=!subject.value.trim()||!body.value.trim();
+     saveReview.disabled=!dirty||!subject.value.trim()||!body.value.trim();
     }
     subject.addEventListener('input',sync);body.addEventListener('input',sync);
     async function update(action){
@@ -84,7 +88,7 @@
      const data=await r.json();if(current!==generation)return;
      const drafts=create?[data]:data.drafts;
      if(!Array.isArray(drafts))throw Error('Unavailable');
-     result.replaceChildren(...(drafts.length?drafts.map(d=>data.reviewEnabled===true?reviewCard(d):node('p',d.draft)): [node('p','No saved drafts.')]));
+     result.replaceChildren(...(drafts.length?drafts.map(d=>data.reviewEnabled===true?reviewCard(d):node('pre',d.draft)): [node('p','No saved drafts.')]));
      if(create){topic.value='';consent.checked=false;}
     }catch{if(current===generation)result.replaceChildren(node('p','Draft unavailable. Check saved drafts before retrying.'));}
     finally{if(current===generation)lock(false);}
@@ -104,9 +108,10 @@
    const data=await r.json();if(current!==generation)return;
    if(!Array.isArray(data.leads))throw Error('Unavailable');
    const rows=data.leads.map(row=>render(row,data.draftsEnabled===true));
-   if(!append)list.replaceChildren();
+   if(!append){list.replaceChildren();leadStates.clear();}
+   for(let i=0;i<rows.length;i++)leadStates.set(rows[i],data.leads[i].status);
    list.append(...rows);cursor=Number.isSafeInteger(data.nextBefore)&&data.nextBefore>0?data.nextBefore:null;
-   more.hidden=cursor===null;leads.hidden=false;
+   more.hidden=cursor===null;leads.hidden=false;applyFilter();
    message.textContent=notice||(!list.children.length?'No leads yet.':'Your leads are shown below.');
    lock(false);
   }catch{if(current===generation){clearLeads();status.textContent=notice?'Your private pilot account — lead list unavailable; refresh the page to check the result.':'Your private pilot account';}}
