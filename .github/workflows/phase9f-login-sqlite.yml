@@ -40,8 +40,10 @@ jobs:
         run: npm install --no-save --package-lock=false --no-audit --no-fund wrangler@3.114.17 miniflare@4.20260730.0
       - name: Compile Pages Functions locally (no deploy)
         run: npx --no-install wrangler pages functions build functions --outdir "$RUNNER_TEMP/ape-pages-worker" --compatibility-date 2026-01-01
-      - name: Test compiled Pages worker with disposable D1
-        run: APE_PAGES_TEST_BUNDLE="$RUNNER_TEMP/ape-pages-worker/index.js" node --test tests/customer-login-pages-bundle.test.mjs
+      - name: Compile Pages with observed production compatibility date (no deploy)
+        run: npx --no-install wrangler pages functions build functions --outdir "$RUNNER_TEMP/ape-pages-prod-profile" --compatibility-date 2026-11-08
+      - name: Test compiled Pages workers with disposable D1
+        run: APE_PAGES_TEST_BUNDLE="$RUNNER_TEMP/ape-pages-worker/index.js" APE_PAGES_PROD_PROFILE_BUNDLE="$RUNNER_TEMP/ape-pages-prod-profile/index.js" node --test tests/customer-login-pages-bundle.test.mjs
       - name: Compile isolated probe Pages Functions (no deploy)
         run: npx --no-install wrangler pages functions build tests/cloudflare/hosted-project/functions --outdir "$RUNNER_TEMP/ape-hosted-probe" --compatibility-date 2026-01-01
       - name: Test isolated Pages probe actual handler with no network
