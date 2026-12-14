@@ -14,3 +14,15 @@ jobs:
         with:
           node-version: '24'
       - run: node --test tests/customer-login-sqlite.test.mjs
+  login-workerd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Install pinned local Cloudflare emulator
+        run: npm install --no-save --package-lock=false --no-audit --no-fund miniflare@4.20260730.0
+      - name: Run isolated workerd D1 tests
+        run: node --test tests/customer-login-workerd.test.mjs
