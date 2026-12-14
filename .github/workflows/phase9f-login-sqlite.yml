@@ -37,7 +37,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install pinned Pages compiler and local emulator
-        run: npm install --no-save --package-lock=false --no-audit --no-fund wrangler@3.114.17 miniflare@4.20260730.0
+        run: npm install --no-save --package-lock=false --no-audit --no-fund wrangler@3.114.17 miniflare@4.20260730.0 miniflare-prod-profile@npm:miniflare@5.20261208.0
       - name: Compile Pages Functions locally (no deploy)
         run: npx --no-install wrangler pages functions build functions --outdir "$RUNNER_TEMP/ape-pages-worker" --compatibility-date 2026-01-01
       - name: Compile Pages with observed production compatibility date (no deploy)
