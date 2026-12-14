@@ -26,3 +26,19 @@ jobs:
         run: npm install --no-save --package-lock=false --no-audit --no-fund miniflare@4.20260730.0
       - name: Run isolated workerd D1 tests
         run: node --test tests/customer-login-workerd.test.mjs
+  login-pages-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Install pinned Pages compiler and local emulator
+        run: npm install --no-save --package-lock=false --no-audit --no-fund wrangler@3.114.17 miniflare@4.20260730.0
+      - name: Compile Pages Functions locally (no deploy)
+        run: npx --no-install wrangler pages functions build functions --outfile "$RUNNER_TEMP/ape-pages-worker.mjs" --compatibility-date 2026-01-01
+      - name: Test compiled Pages worker with disposable D1
+        run: APE_PAGES_TEST_BUNDLE="$RUNNER_TEMP/ape-pages-worker.mjs" node --test tests/customer-login-pages-bundle.test.mjs
