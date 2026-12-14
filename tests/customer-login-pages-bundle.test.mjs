@@ -19,10 +19,11 @@ for(const [profile,diagnostics,compatibilityDate,extraAccounts] of [
 ]) {
  test('compiled Pages routing and background sign-in pipeline: '+profile,{timeout:30000},async()=>{
  const bundle=extraAccounts?productionProfileBundle:normalBundle;
- const mock=createFetchMock();
+ const runtime=extraAccounts?await import('miniflare-prod-profile'):{Miniflare,createFetchMock};
+ const mock=runtime.createFetchMock();
  mock.disableNetConnect();
  mock.get('https://api.resend.com').intercept({method:'POST',path:'/emails'}).reply(200,'{}');
- const mf=new Miniflare({
+ const mf=new runtime.Miniflare({
   modules:true,modulesRoot:dirname(bundle),scriptPath:bundle,modulesRules:[{type:'ESModule',include:['**/*.js'],fallthrough:true}],
   compatibilityDate,d1Databases:['DB'],
   serviceBindings:{ASSETS:()=>new Response(null,{status:404})},
