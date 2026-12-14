@@ -576,3 +576,32 @@ test('stalled authenticated POST body times out without database writes or email
     clearInterval(keepAlive);
   }
 });
+
+test('restricted preview test session requires exact host, explicit flags, dedicated audience, signed admin, and isolated database guard',async()=>{
+ const {onRequestGet,onRequestPost}=await import('../functions/api/customer/preview-test-signin.js');
+ const origin='https://phase9d-pilot-dashboard-2026.aiprofitengine.pages.dev';
+ let writes=0,fetches=0;
+ const config={...env,ONBOARDING_ORIGIN:origin,CUSTOMER_PREVIEW_LOGIN_ENABLED:'true',CUSTOMER_LOGIN_ENABLED:'true',CUSTOMER_DRAFTS_PILOT_BUSINESS_ID:'9001',PREVIEW_TEST_SIGNIN_ENABLED:'true',PREVIEW_TEST_ACCESS_AUD:'preview-only-aud',DB:{prepare(sql){assert.match(sql,/ape_preview_test_guard/);assert.match(sql,/b.id=9001/);return {bind(hash,exp){assert.match(hash,/^[a-f0-9]{64}$/);assert.ok(exp<=Math.floor(Date.now()/1000)+900);return {run:async()=>{writes++;return {meta:{changes:1}}}}}}}}};
+ const token=jwt({...validClaims(),aud:'preview-only-aud'});
+ const call=(overrides={},host=origin,requestOrigin=origin,assertion=token)=>onRequestPost({env:{...config,...overrides},request:new Request(host+'/api/customer/preview-test-signin',{method:'POST',headers:{Origin:requestOrigin,...(assertion?{'Cf-Access-Jwt-Assertion':assertion}:{})}})});
+ globalThis.fetch=async url=>{fetches++;assert.equal(url,'https://'+domain+'/cdn-cgi/access/certs');return Response.json({keys:[jwk]});};
+ try{
+ for(const override of [{PREVIEW_TEST_SIGNIN_ENABLED:'false'},{PREVIEW_TEST_ACCESS_AUD:''},{CUSTOMER_DRAFTS_PILOT_BUSINESS_ID:'18'},{CUSTOMER_PREVIEW_LOGIN_ENABLED:'false'},{ONBOARDING_ORIGIN:'https://aiprofitengine.ai'}])assert.equal((await call(override)).status,404);
+ assert.equal((await call({},'https://aiprofitengine.ai')).status,404);
+ assert.equal((await call({},origin,'https://evil.example')).status,403);
+ assert.equal((await call({},origin,'null')).status,403);
+ assert.equal((await onRequestPost({env:config,request:new Request(origin+'/api/customer/preview-test-signin',{method:'POST',headers:{'Cf-Access-Jwt-Assertion':token}})})).status,403);
+ assert.equal((await call({},origin,origin,null)).status,403);
+ assert.equal((await call({},origin,origin,jwt())).status,403);
+ assert.equal(writes,0);assert.equal(fetches,0);
+ // Native same-origin form submissions require a non-opaque Origin.
+ const page=await onRequestGet({env:config,request:new Request(origin+'/api/customer/preview-test-signin',{headers:{'Cf-Access-Jwt-Assertion':token}})});
+ assert.equal(page.status,200);
+ assert.equal(page.headers.get('Referrer-Policy'),'same-origin');
+ assert.match(page.headers.get('Content-Security-Policy'),/form-action 'self'/);
+ assert.match(await page.text(),/<form method="post">/);
+ assert.equal(writes,0);
+ assert.equal((await call({DB:{prepare(){throw Error('missing guard table')}}})).status,503);
+ const response=await call();assert.equal(response.status,303);assert.equal(response.headers.get('Location'),'/customer-portal');assert.match(response.headers.get('Set-Cookie'),/HttpOnly; SameSite=Strict; Max-Age=900/);assert.equal(writes,1);
+ }finally{globalThis.fetch=originalFetch;}
+});
