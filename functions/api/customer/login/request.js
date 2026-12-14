@@ -35,18 +35,38 @@ export async function onRequestPost({request,env,waitUntil}){
  if(!await limit(env.DB,env.LOGIN_RATE_LIMIT_SECRET,'global',100))return reply({error:'Try again later'},429);
  if(!await limit(env.DB,env.LOGIN_RATE_LIMIT_SECRET,'email:'+email,3)){console.info('Customer login outcome: email_rate_limited');return accepted();}
  // Keep account-dependent work outside the public response path.
+ // Optional, non-identifying correlation for the short-lived diagnostic window.
+ const diagnosticId=env.CUSTOMER_LOGIN_DIAGNOSTICS_ENABLED==='true'?crypto.randomUUID():null;
+ let stage='schedule';
+ const trace=next=>{
+  stage=next;
+  if(diagnosticId)console.info('Customer login diagnostic: '+diagnosticId+' '+next);
+ };
+ trace('schedule');
  waitUntil((async()=>{
  try{
+ trace('background_started');
+ trace('lookup_started');
  const rows=await env.DB.prepare("SELECT a.id,a.email FROM ape_customer_accounts a JOIN ape_businesses b ON b.id=a.application_id WHERE a.email=? COLLATE NOCASE AND a.status='active' AND b.status='approved' LIMIT 2").bind(email).all();
  // Ambiguous email ownership fails closed until account selection is designed.
- if(rows.results?.length!==1){console.info('Customer login outcome: account_not_unique_or_ineligible');return;}
- const account=rows.results[0],challenge=await issueLoginChallenge(env.DB,account.id);
- if(!challenge){console.info('Customer login outcome: challenge_not_issued');return;}
+ if(rows.results?.length!==1){trace('account_not_unique_or_ineligible');console.info('Customer login outcome: account_not_unique_or_ineligible');return;}
+ trace('lookup_matched');
+ const account=rows.results[0];
+ trace('challenge_started');
+ const challenge=await issueLoginChallenge(env.DB,account.id);
+ if(!challenge){trace('challenge_not_issued');console.info('Customer login outcome: challenge_not_issued');return;}
+ trace('challenge_issued');
+ trace('provider_started');
  const delivery=await sendLoginEmail(env,{email:account.email,...challenge},env.ONBOARDING_ORIGIN);
  const outcome=delivery.sent?'provider_accepted':(['disabled','invalid','not_configured','provider_rejected','transport_failure'].includes(delivery.reason)?delivery.reason:'unknown');
+ trace(outcome);
  console.info('Customer login outcome: '+outcome);
- }catch{console.error('Customer login delivery task failed');}
+ }catch{
+  if(diagnosticId)console.info('Customer login diagnostic: '+diagnosticId+' failed_at_'+stage);
+  console.error('Customer login delivery task failed');
+ }
  })());
+ if(diagnosticId)console.info('Customer login diagnostic: '+diagnosticId+' scheduled');
  return accepted();
  }catch{console.error('Customer login synchronous rate-limit or scheduling failure');return reply({error:'Sign-in unavailable'},503);}
 }
