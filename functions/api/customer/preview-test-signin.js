@@ -20,6 +20,6 @@ export async function onRequestPost({request,env}){
 export async function onRequestGet({request,env}){
  if(new URL(request.url).origin!==origin||env.ONBOARDING_ORIGIN!==origin||env.CUSTOMER_PREVIEW_LOGIN_ENABLED!=='true'||env.CUSTOMER_LOGIN_ENABLED!=='true'||env.CUSTOMER_DRAFTS_PILOT_BUSINESS_ID!=='9001'||env.PREVIEW_TEST_SIGNIN_ENABLED!=='true'||!env.PREVIEW_TEST_ACCESS_AUD||!env.DB)return reply(404);
  try{if(!await authorized(request,{...env,ACCESS_AUD:env.PREVIEW_TEST_ACCESS_AUD}))return reply(403);
- return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>Restricted APE test sign-in</title><h1>Restricted test business 9001</h1><p>Preview only. No email will be sent.</p><form method="post"><button>Start 15-minute test session</button></form></html>',{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+ return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>Restricted APE test sign-in</title><h1>Restricted test business 9001</h1><p>Preview only. No email will be sent.</p><form method="post"><button>Start 15-minute test session</button></form></html>',{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
  }catch{return reply(503);}
 }
