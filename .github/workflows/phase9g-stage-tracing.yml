@@ -1,0 +1,16 @@
+name: APE Phase 9G Isolated Stage Observation
+on:
+  pull_request:
+    branches: [main, phase9f-login-sqlite-regression-20261214]
+permissions:
+  contents: read
+jobs:
+  stage-observation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node --test tests/phase9g-stage-trace.test.mjs tests/phase9g-handler-observation.test.mjs tests/customer-login-sqlite.test.mjs
