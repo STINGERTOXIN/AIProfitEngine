@@ -42,3 +42,7 @@ jobs:
         run: npx --no-install wrangler pages functions build functions --outdir "$RUNNER_TEMP/ape-pages-worker" --compatibility-date 2026-01-01
       - name: Test compiled Pages worker with disposable D1
         run: APE_PAGES_TEST_BUNDLE="$RUNNER_TEMP/ape-pages-worker/index.js" node --test tests/customer-login-pages-bundle.test.mjs
+      - name: Compile isolated probe Pages Functions (no deploy)
+        run: npx --no-install wrangler pages functions build tests/cloudflare/hosted-project/functions --outdir "$RUNNER_TEMP/ape-hosted-probe" --compatibility-date 2026-01-01
+      - name: Test isolated Pages probe actual handler with no network
+        run: APE_HOSTED_PROBE_TEST_BUNDLE="$RUNNER_TEMP/ape-hosted-probe/index.js" node --test tests/phase9f-hosted-probe-pages.test.mjs tests/cloudflare/phase9f-hosted-probe.test.mjs
