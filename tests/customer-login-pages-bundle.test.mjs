@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {dirname} from 'node:path';
 import {readFileSync} from 'node:fs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {Miniflare,createFetchMock} from 'miniflare';
@@ -15,7 +16,7 @@ test('compiled Pages routing and background sign-in pipeline, disposable D1',{ti
  mock.disableNetConnect();
  mock.get('https://api.resend.com').intercept({method:'POST',path:'/emails'}).reply(200,'{}');
  const mf=new Miniflare({
-  modules:true,scriptPath:bundle,modulesRules:[{type:'ESModule',include:['**/*.js'],fallthrough:true}],
+  modules:true,modulesRoot:dirname(bundle),scriptPath:bundle,modulesRules:[{type:'ESModule',include:['**/*.js'],fallthrough:true}],
   compatibilityDate:'2026-01-01',d1Databases:['DB'],
   serviceBindings:{ASSETS:()=>new Response(null,{status:404})},
   bindings:{CUSTOMER_LOGIN_ENABLED:'true',ONBOARDING_ORIGIN:origin,LOGIN_RATE_LIMIT_SECRET:'a'.repeat(64),
