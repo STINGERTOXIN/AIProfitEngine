@@ -1,0 +1,23 @@
+name: APE Phase 10F Atomic Recovery
+on:
+  push:
+    branches: [phase10f-atomic-recovery-20261215]
+    paths:
+      - 'tests/phase10f-*.test.mjs'
+      - '.github/workflows/phase10f-atomic.yml'
+  pull_request:
+    paths:
+      - 'tests/phase10f-*.test.mjs'
+      - '.github/workflows/phase10f-atomic.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-atomic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase10f-*.test.mjs
