@@ -5,14 +5,17 @@ import {readFileSync} from 'node:fs';
 import {onRequestPost} from '../functions/api/customer/login/request.js';
 const origin='https://aiprofitengine.ai',secret='b'.repeat(64),email='phase9g@example.invalid';
 const adapter=db=>({prepare(sql){const stmt=db.prepare(sql);return{bind(...args){return{first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)}),run:async()=>({meta:{changes:Number(stmt.run(...args).changes)}})}}}}});
-for(const [name,header,patch,expected,mail,guard,stage] of [
+for(const [name,header,patch,expected,mail,guard,stage,outcome] of [
  ['normal',null,{},1,1,'armed',null],
  ['disabled',secret,{CUSTOMER_STAGE_TRACE_ENABLED:'false'},0,0,'armed',null],
- ['wrong key','c'.repeat(64),{},0,0,'armed',null],
+ ['wrong key','c'.repeat(64),{},0,0,'armed',null,'secret_mismatch'],
  ['missing target',secret,{CUSTOMER_STAGE_TRACE_ACCOUNT_ID:undefined},0,0,'armed',null],
- ['wrong target',secret,{CUSTOMER_STAGE_TRACE_ACCOUNT_ID:'2'},0,0,'claimed','account_outside_scope'],
- ['armed no mail',secret,{},1,0,'claimed','provider_suppressed'],
- ['missing trace DB',secret,{CUSTOMER_STAGE_TRACE_DB:undefined},0,0,'armed',null]
+ ['wrong target',secret,{CUSTOMER_STAGE_TRACE_ACCOUNT_ID:'2'},0,0,'claimed','account_outside_scope','claimed'],
+ ['armed no mail',secret,{},1,0,'claimed','provider_suppressed','claimed'],
+ ['missing trace DB',secret,{CUSTOMER_STAGE_TRACE_DB:undefined},0,0,'armed',null,'binding_unavailable'],
+ ['malformed header','invalid-private-value',{},0,0,'armed',null,'probe_header_invalid'],
+ ['malformed configured secret',secret,{CUSTOMER_STAGE_TRACE_SECRET:'private-invalid-value'},0,0,'armed',null,'configured_secret_invalid'],
+ ['store failure',secret,{CUSTOMER_STAGE_TRACE_DB:{prepare(){throw Error('private storage details')}}},0,0,'armed',null,'gate_store_error']
 ]){
  test('public route controlled no-email probe: '+name,async t=>{
   const db=new DatabaseSync(':memory:'),store=new DatabaseSync(':memory:');t.after(()=>{db.close();store.close()});
@@ -33,7 +36,8 @@ for(const [name,header,patch,expected,mail,guard,stage] of [
   assert.equal(calls,mail);assert.equal(store.prepare('SELECT state FROM ape_stage_trace_gate').get().state,guard);
   const stages=store.prepare('SELECT stage FROM ape_stage_trace_events ORDER BY seq').all().map(r=>r.stage);
   if(stage)assert.equal(stages.at(-1),stage);else assert.deepEqual(stages,[]);
+  assert.deepEqual(logs.filter(v=>v.startsWith('Customer stage probe outcome: ')),outcome?['Customer stage probe outcome: '+outcome]:[]);
   if(name==='armed no mail'){await invoke();assert.equal(db.prepare('SELECT COUNT(*) n FROM ape_customer_login_challenges').get().n,1);assert.equal(calls,0);}
-  assert.ok(!JSON.stringify({logs,stages}).includes(email));assert.ok(!JSON.stringify({logs,stages}).includes(secret));
+  assert.ok(!JSON.stringify({logs,stages}).includes(email));assert.ok(!JSON.stringify({logs,stages}).includes(secret));assert.ok(!JSON.stringify({logs,stages}).includes('private'));
  });
 }
