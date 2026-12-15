@@ -1,0 +1,17 @@
+# Phase 9G controlled no-mail candidate (draft; not authorized for production)
+ 
+Previous head ffe884b: all five workflows passed, including separate D1 stage storage success and injected insert failure. Candidate wires the trace helper to the existing login handler, gated by a reserved header and an exact enable flag. The reserved header never sends email, even if the gate is disabled or invalid. Unmarked normal login requests take the existing path.
+
+The approved operator probe still makes ordinary rate-limit writes and, for one matching active account, can create one standard 15-minute login challenge in the existing production database. The token is not displayed, logged, emailed or returned. It is never used to create a session. This is not read-only and is not authorized by the prior isolated test approval. A wrong account ID never generates a challenge. Unauthorized/expired/replayed requests with the reserved header cannot generate a challenge or send email; with the feature enabled and a valid request body they can still consume ordinary rate limits.
+
+## Before any live deployment
+1. Obtain explicit approval to merge PR #54 and PR #55 in the correct order; verify final main-target CI and review diff after retargeting. Keep CUSTOMER_STAGE_TRACE_ENABLED false, existing diagnostic flags unchanged and no trace secret in repository. Verify normal sign-in and disabled probe in a synthetic isolated compiled profile first. Do not deploy test-only routes.
+2. Separately obtain approval for a free-tier trace-only D1 database and trace-only schema. Verify actual binding ID is distinct from production ape-subscribers; no schema changes to ape-subscribers. Configure no additional paid services. Verify Cloudflare request logging does not capture the reserved header or request body.
+3. Separately obtain approval to arm exactly one 15-minute window and issue precisely one no-email production diagnostic for the existing approved pilot account, after confirming the numeric customer account ID (not application/business ID). Use temporary secret generated and held outside chat/repository, never in URL/history. The request can write normal rate limits and one non-delivered challenge; stop if anything unexpected occurs.
+4. Record aggregate count before/after; inspect only fixed trace stages in the dedicated trace store. No second diagnostic, real email, session creation or unrelated account.
+5. Immediately disable and redeploy; verify the deployed flag off; remove temporary secret and retire/purge the trace store after preserving non-sensitive findings. Do not delete or revoke production challenges without separate approval. Missing trace events alone cannot establish cancellation.
+
+This is a draft plan, not a completed deployment. Latest compiled production-profile public-route CI must pass before considering merge. No real provider call in tests; local emulator denies all outbound network and simulates the ordinary email response only. No paid upgrades.
+
+## Integration checkpoint
+Operator explicitly approved merging PR #54 and PR #55 after final integration checks, diagnostics disabled, with no database migrations, activation, additional emails or paid upgrades. PR #54 merged into main at 553e028; PR #55 now targets main. This documentation-only commit triggers a fresh main-target CI run. Separate trace-store provisioning, activation and live diagnostic remain unapproved.
