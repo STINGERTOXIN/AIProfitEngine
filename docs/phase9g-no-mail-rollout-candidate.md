@@ -12,3 +12,6 @@ The approved operator probe still makes ordinary rate-limit writes and, for one 
 5. Immediately disable and redeploy; verify the deployed flag off; remove temporary secret and retire/purge the trace store after preserving non-sensitive findings. Do not delete or revoke production challenges without separate approval. Missing trace events alone cannot establish cancellation.
 
 This is a draft plan, not a completed deployment. Latest compiled production-profile public-route CI must pass before considering merge. No real provider call in tests; local emulator denies all outbound network and simulates the ordinary email response only. No paid upgrades.
+
+## Integration checkpoint
+Operator explicitly approved merging PR #54 and PR #55 after final integration checks, diagnostics disabled, with no database migrations, activation, additional emails or paid upgrades. PR #54 merged into main at 553e028; PR #55 now targets main. This documentation-only commit triggers a fresh main-target CI run. Separate trace-store provisioning, activation and live diagnostic remain unapproved.
