@@ -12,7 +12,11 @@ async function limit(db,secret,key,max){
  const row=await db.prepare("INSERT INTO ape_login_rate_limits(bucket,window_start,attempts) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET attempts=CASE WHEN window_start=excluded.window_start THEN MIN(attempts+1,1000000) ELSE 1 END,window_start=excluded.window_start RETURNING attempts").bind(bucket,window).first();
  return !!row&&row.attempts<=max;
 }
-export async function onRequestPost({request,env,waitUntil}){
+// Public route cannot supply a diagnostic callback. Internal isolated tests may.
+export function onRequestPost(context){return runCustomerLogin(context);}
+export async function runCustomerLogin({request,env,waitUntil},observer){
+ let observedStage;
+ const observe=next=>{observedStage=next;try{observer?.(next);}catch{}};
  const checks={waitUntil:typeof waitUntil==='function',enabled:env.CUSTOMER_LOGIN_ENABLED==='true',database:!!env.DB,configuredOrigin:!!customerLoginOrigin(env),requestOrigin:new URL(request.url).origin===env.ONBOARDING_ORIGIN};
  if(!Object.values(checks).every(Boolean)){console.warn('Customer login configuration rejected',checks);return reply({error:'Sign-in unavailable'},503);}
  if(request.headers.get('Origin')!==env.ONBOARDING_ORIGIN)return reply({error:'Forbidden'},403);
@@ -46,22 +50,25 @@ export async function onRequestPost({request,env,waitUntil}){
  waitUntil((async()=>{
  try{
  trace('background_started');
- trace('lookup_started');
+ trace('lookup_started');observe('lookup_started');
  const rows=await env.DB.prepare("SELECT a.id,a.email FROM ape_customer_accounts a JOIN ape_businesses b ON b.id=a.application_id WHERE a.email=? COLLATE NOCASE AND a.status='active' AND b.status='approved' LIMIT 2").bind(email).all();
+ observe(!Array.isArray(rows.results)?'lookup_invalid_shape':rows.results.length===0?'lookup_zero':rows.results.length===1?'lookup_one':'lookup_multiple');
  // Ambiguous email ownership fails closed until account selection is designed.
  if(rows.results?.length!==1){trace('account_not_unique_or_ineligible');console.info('Customer login outcome: account_not_unique_or_ineligible');return;}
  trace('lookup_matched');
  const account=rows.results[0];
  trace('challenge_started');
- const challenge=await issueLoginChallenge(env.DB,account.id);
+ const challenge=await issueLoginChallenge(env.DB,account.id,observe);
  if(!challenge){trace('challenge_not_issued');console.info('Customer login outcome: challenge_not_issued');return;}
- trace('challenge_issued');
- trace('provider_started');
+ trace('challenge_issued');observe('challenge_ready');
+ trace('provider_started');observe('provider_started');
  const delivery=await sendLoginEmail(env,{email:account.email,...challenge},env.ONBOARDING_ORIGIN);
+ observe('provider_finished');
  const outcome=delivery.sent?'provider_accepted':(['disabled','invalid','not_configured','provider_rejected','transport_failure'].includes(delivery.reason)?delivery.reason:'unknown');
  trace(outcome);
  console.info('Customer login outcome: '+outcome);
  }catch{
+  if(observedStage)observe('failed_at_'+observedStage);
   if(diagnosticId)console.info('Customer login diagnostic: '+diagnosticId+' failed_at_'+stage);
   console.error('Customer login delivery task failed');
  }
