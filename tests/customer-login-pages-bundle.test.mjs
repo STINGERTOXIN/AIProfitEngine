@@ -21,13 +21,16 @@ for(const [profile,diagnostics,compatibilityDate,extraAccounts] of [
  const bundle=extraAccounts?productionProfileBundle:normalBundle;
  const runtime=extraAccounts?await import('miniflare-prod-profile'):{Miniflare,createFetchMock};
  const mock=extraAccounts?null:createFetchMock();
- let simulated=0,unexpected=0;
+ let simulated=0,unexpected=0,loginToken;
  if(mock){mock.disableNetConnect();mock.get('https://api.resend.com').intercept({method:'POST',path:'/emails'}).reply(200,'{}');}
  // Miniflare 5 replaces fetchMock with outboundService. Never forward a request.
  const outboundService=async request=>{
   if(request.url==='https://api.resend.com/emails'&&request.method==='POST'&&request.headers.get('Authorization')==='Bearer synthetic-only-not-a-real-key'){
    const body=await request.json();
-   if(body.to?.length===1&&body.to[0]===email){simulated++;return Response.json({});}
+   if(body.to?.length===1&&body.to[0]===email){
+    loginToken=body.text?.match(/https:\/\/aiprofitengine\.ai\/customer-sign-in#token=([a-f0-9]{64})/)?.[1];
+    simulated++;return Response.json({});
+   }
   }
   unexpected++;return new Response(null,{status:403});
  };
@@ -44,12 +47,12 @@ for(const [profile,diagnostics,compatibilityDate,extraAccounts] of [
  const mf=new runtime.Miniflare(extraAccounts?runtime.convertV4MiniflareOptions(options):options);
  try{
   const db=await mf.getD1Database('DB');
-  await db.prepare("CREATE TABLE ape_businesses(id INTEGER PRIMARY KEY,status TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE ape_businesses(id INTEGER PRIMARY KEY,status TEXT NOT NULL,business_name TEXT,plan TEXT)").run();
   for(const name of ['phase8-onboarding-foundation.sql','phase8-customer-sessions.sql','phase8-login-rate-limits.sql']){
    const sql=readFileSync(new URL('../docs/'+name,import.meta.url),'utf8').replace(/^\s*--.*$/gm,'');
    for(const statement of sql.split(';').map(s=>s.trim()).filter(Boolean))await db.prepare(statement).run();
   }
-  await db.prepare("INSERT INTO ape_businesses(id,status) VALUES(9001,'approved')").run();
+  await db.prepare("INSERT INTO ape_businesses(id,status,business_name,plan) VALUES(9001,'approved','Synthetic pilot','starter')").run();
   await db.prepare("INSERT INTO ape_customer_accounts(id,application_id,email,status) VALUES(1,9001,?,'active')").bind(email).run();
   // Model a nonempty production-like database with synthetic-only distractor accounts.
   if(extraAccounts)for(let i=2;i<=20;i++){
@@ -73,7 +76,36 @@ for(const [profile,diagnostics,compatibilityDate,extraAccounts] of [
   const rate=await db.prepare('SELECT COUNT(*) AS n,MAX(attempts) AS max FROM ape_login_rate_limits').first();
   assert.equal(rate.n,3);assert.equal(rate.max,1);
   assert.equal(await count(db),1,'compiled Pages handler failed to create a challenge after generic acceptance');
-  if(mock)mock.assertNoPendingInterceptors();else{assert.equal(simulated,1);assert.equal(unexpected,0);}
+  if(mock)mock.assertNoPendingInterceptors();else{
+   assert.equal(simulated,1);assert.equal(unexpected,0);assert.ok(loginToken);
+   // Complete the ordinary public lifecycle on the observed compatibility profile.
+   const fetchPath=(path,init)=>mf.dispatchFetch(origin+'/api/customer/'+path,init);
+   const jsonPost=(body,headers={})=>({method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+   assert.equal((await fetchPath('account')).status,401);
+   assert.equal((await fetchPath('login/confirm',jsonPost({token:loginToken},{Origin:'https://example.invalid'}))).status,403);
+   const confirmations=await Promise.all([
+    fetchPath('login/confirm',jsonPost({token:loginToken})),
+    fetchPath('login/confirm',jsonPost({token:loginToken}))
+   ]);
+   assert.deepEqual(confirmations.map(r=>r.status).sort(),[200,400]);
+   const winner=confirmations.find(r=>r.status===200);
+   const loser=confirmations.find(r=>r.status===400);
+   assert.equal(loser.headers.get('Set-Cookie'),null);
+   assert.equal((await db.prepare('SELECT COUNT(*) n FROM ape_customer_sessions').first()).n,1);
+   const setCookie=winner.headers.get('Set-Cookie');
+   assert.match(setCookie,/^__Host-ape_customer=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800$/);
+   const cookie=setCookie.split(';')[0];
+   const privateResponse=await fetchPath('account',{headers:{Cookie:cookie}});
+   assert.equal(privateResponse.status,200);
+   assert.equal(privateResponse.headers.get('Cache-Control'),'private, no-store');
+   assert.deepEqual(await privateResponse.json(),{account:{email,status:'active',activatedAt:null,businessName:'Synthetic pilot',plan:'starter'}});
+   const ended=await fetchPath('logout',jsonPost({},{Cookie:cookie}));
+   assert.equal(ended.status,200);
+   assert.match(ended.headers.get('Set-Cookie'),/Max-Age=0$/);
+   assert.equal((await fetchPath('account',{headers:{Cookie:cookie}})).status,401);
+   assert.equal((await fetchPath('login/confirm',jsonPost({token:loginToken}))).status,400);
+   assert.equal(simulated,1);assert.equal(unexpected,0);
+  }
  }finally{await mf.dispose();if(mock)await mock.close();}
  });
 }
