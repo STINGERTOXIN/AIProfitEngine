@@ -1,0 +1,11 @@
+# Phase 10B — proposed erasure architecture
+Design only; no executable production migration or endpoint. Existing review immutability remains intact.
+## Proposed approach
+Separate review content from minimal audit metadata in a future versioned schema. Preserve revision ordering, action and necessary actor accountability; evaluate whether actor and lead references are necessary or identifying. Use an opaque erasure receipt with no lead content, subject, email, or raw request. Do not retain hashes of low-entropy personal fields. Do not claim anonymization merely because identifiers are removed.
+Preserve generation attempt accounting independently of draft content: current daily quota counts draft rows, so deleting drafts could reset the five-attempt cap or permit a second attempt for the same lead. Design a separate minimal reservation ledger with bounded retention, and verify quota behavior before erasure activation.
+## Transaction boundary
+Operator-only verified request, explicit business and lead scope, active authorization, legal hold check and idempotency key. Recheck all predicates inside the transaction. Block new writes while erasure is pending; coordinate in-flight AI generation and stale review writes. Delete content and dependent records in foreign-key order, record minimal receipt atomically, fail closed on unexpected dependency or tenant mismatch. No blanket trigger removal. Existing immutable content requires a reviewed migration to a new schema before this path is possible.
+## Verification
+Inventory deployed D1 schema via read-only metadata (no customer rows); reconcile legacy account schema and business schema. Enumerate foreign keys, triggers, indexes, dependent tables and backup/provider copies. Confirm D1 transaction semantics with isolated integration tests. Test two tenants, malformed IDs, revoked sessions, duplicate requests, legal hold, concurrent generation, quota preservation, partial failure, restore replay and no personal data in receipts/logs.
+## Release gates
+Separate owner and legal review of retention and audit fields; verified backups and recovery; restricted synthetic preview; approval for production migration; explicit real-data authorization. No automated email, real AI call or paid upgrade under this design.
