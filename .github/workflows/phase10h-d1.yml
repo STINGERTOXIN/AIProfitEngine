@@ -1,0 +1,30 @@
+name: APE Phase 10H Local D1
+on:
+  pull_request:
+    paths:
+      - 'tests/phase10h-d1/**'
+      - '.github/workflows/phase10h-d1.yml'
+permissions:
+  contents: read
+jobs:
+  local-d1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          cp tests/phase10h-d1/worker.mjs "$RUNNER_TEMP/worker.mjs"
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --ignore-scripts miniflare@3.20250718.2
+          node --input-type=module <<'JS'
+          import {Miniflare} from 'miniflare';
+          const mf=new Miniflare({modules:true,scriptPath:'worker.mjs',compatibilityDate:'2025-01-01',d1Databases:['TEST_DB']});
+          try {
+            const response=await mf.dispatchFetch('http://localhost/');
+            const body=await response.text();
+            if(response.status!==200||body!=='ok') throw Error(body);
+          } finally {await mf.dispose();}
+          JS
