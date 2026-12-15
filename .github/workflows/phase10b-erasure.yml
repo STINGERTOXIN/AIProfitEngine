@@ -1,0 +1,19 @@
+name: APE Phase 10B Erasure Baseline
+on:
+  pull_request:
+    paths:
+      - 'tests/phase10b-erasure-baseline.test.mjs'
+      - 'migrations/phase9*.sql'
+      - '.github/workflows/phase10b-erasure.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-erasure-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase10b-erasure-baseline.test.mjs
