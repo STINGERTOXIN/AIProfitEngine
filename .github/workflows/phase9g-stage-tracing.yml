@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
-      - run: node --test tests/phase9g-stage-trace.test.mjs tests/phase9g-handler-observation.test.mjs tests/phase9g-internal-observation.test.mjs tests/customer-login-sqlite.test.mjs
+      - run: node --test tests/phase9g-stage-trace.test.mjs tests/phase9g-handler-observation.test.mjs tests/phase9g-internal-observation.test.mjs tests/customer-login-sqlite.test.mjs tests/phase9g-stage-store.test.mjs
   compiled-observation:
     runs-on: ubuntu-latest
     timeout-minutes: 7
