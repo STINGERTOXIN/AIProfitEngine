@@ -1,0 +1,23 @@
+name: APE Phase 10E Recovery Integrity
+on:
+  push:
+    branches: [phase10e-recovery-integrity-20261215]
+    paths:
+      - 'tests/phase10e-*.test.mjs'
+      - '.github/workflows/phase10e-recovery.yml'
+  pull_request:
+    paths:
+      - 'tests/phase10e-*.test.mjs'
+      - '.github/workflows/phase10e-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase10e-*.test.mjs
