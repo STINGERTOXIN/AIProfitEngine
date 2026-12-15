@@ -1,0 +1,23 @@
+name: APE Phase 10C Privacy Tests
+on:
+  push:
+    branches: [phase10c-privacy-implementation-20261215]
+    paths:
+      - 'tests/phase10c-*.test.mjs'
+      - '.github/workflows/phase10c-privacy.yml'
+  pull_request:
+    paths:
+      - 'tests/phase10c-*.test.mjs'
+      - '.github/workflows/phase10c-privacy.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-privacy-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase10c-*.test.mjs
