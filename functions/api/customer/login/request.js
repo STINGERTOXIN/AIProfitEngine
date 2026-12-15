@@ -44,7 +44,8 @@ export async function runCustomerLogin({request,env,waitUntil},observer,allowOpe
  if(!await limit(env.DB,env.LOGIN_RATE_LIMIT_SECRET,'global',100))return reply({error:'Try again later'},429);
  if(!await limit(env.DB,env.LOGIN_RATE_LIMIT_SECRET,'email:'+email,3)){console.info('Customer login outcome: email_rate_limited');return accepted();}
  if(probe){
-  observer=await claimStageObserver({request,env,waitUntil});
+  // Only the reserved, enabled, already rate-limited operator path emits one fixed outcome.
+  observer=await claimStageObserver({request,env,waitUntil,onOutcome:label=>console.info('Customer stage probe outcome: '+label)});
   if(!observer)return accepted();
  }
  // Keep account-dependent work outside the public response path.
