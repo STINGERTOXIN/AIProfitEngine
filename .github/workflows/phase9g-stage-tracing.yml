@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
-      - run: node --test tests/phase9g-stage-trace.test.mjs tests/phase9g-handler-observation.test.mjs tests/phase9g-internal-observation.test.mjs tests/customer-login-sqlite.test.mjs tests/phase9g-stage-store.test.mjs
+      - run: node --test tests/phase9g-stage-trace.test.mjs tests/phase9g-handler-observation.test.mjs tests/phase9g-internal-observation.test.mjs tests/customer-login-sqlite.test.mjs tests/phase9g-stage-store.test.mjs tests/phase9g-controlled-public-probe.test.mjs
   compiled-observation:
     runs-on: ubuntu-latest
     timeout-minutes: 7
@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
-      - run: npm install --no-save --package-lock=false --no-audit --no-fund wrangler@3.114.17 miniflare@4.20260730.0
+      - run: npm install --no-save --package-lock=false --no-audit --no-fund wrangler@3.114.17 miniflare@4.20260730.0 miniflare-prod-profile@npm:miniflare@5.20261208.0
       - run: npx --no-install wrangler pages functions build tests/cloudflare/phase9g-local/functions --outdir "$RUNNER_TEMP/ape-phase9g-local" --compatibility-date 2026-01-01
       - run: APE_PHASE9G_BUNDLE="$RUNNER_TEMP/ape-phase9g-local/index.js" node --test tests/phase9g-compiled-observation.test.mjs
+      - run: npx --no-install wrangler pages functions build functions --outdir "$RUNNER_TEMP/ape-phase9g-public" --compatibility-date 2026-11-08
+      - run: APE_PHASE9G_PUBLIC_BUNDLE="$RUNNER_TEMP/ape-phase9g-public/index.js" node --test tests/phase9g-compiled-public-probe.test.mjs
