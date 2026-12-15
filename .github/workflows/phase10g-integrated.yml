@@ -1,0 +1,18 @@
+name: APE Phase 10G Integrated Recovery
+on:
+  pull_request:
+    paths:
+      - 'tests/phase10*.test.mjs'
+      - '.github/workflows/phase10g-integrated.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-integrated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase10d-*.test.mjs tests/phase10e-*.test.mjs tests/phase10f-*.test.mjs tests/phase10g-*.test.mjs
