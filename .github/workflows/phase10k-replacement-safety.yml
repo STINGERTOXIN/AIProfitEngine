@@ -1,0 +1,20 @@
+name: APE Phase 10K Replacement Safety
+on:
+  pull_request:
+    paths:
+      - 'lib/onboarding.mjs'
+      - 'docs/phase8-onboarding-foundation.sql'
+      - 'tests/phase10k-replacement-safety.test.mjs'
+      - '.github/workflows/phase10k-replacement-safety.yml'
+permissions:
+  contents: read
+jobs:
+  replacement-safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase10k-replacement-safety.test.mjs
