@@ -1,0 +1,20 @@
+name: APE Phase 10L Delivery Success
+on:
+  pull_request:
+    paths:
+      - 'workers/invitation-recovery-dashboard.mjs'
+      - 'docs/phase8-*.sql'
+      - 'tests/phase10l-delivery-success.test.mjs'
+      - '.github/workflows/phase10l-delivery-success.yml'
+permissions:
+  contents: read
+jobs:
+  delivery-success:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase10l-delivery-success.test.mjs
