@@ -26,3 +26,18 @@ test('valid invitation uses fixed HTTPS link and handles provider failures',asyn
   assert.equal((await sendActivationEmail(env,invite)).reason,'transport_failure');
  } finally {globalThis.fetch=original;}
 });
+
+test('transport diagnostics exclude secrets and preserve redirect blocking',async()=>{
+ const original=globalThis.fetch, warn=console.warn, logs=[];
+ console.warn=(...args)=>logs.push(args);
+ try {
+  globalThis.fetch=async(url,options)=>{
+   assert.equal(options.redirect,'error');
+   return {ok:false,status:429};
+  };
+  assert.deepEqual(await sendActivationEmail(env,invite),{sent:false,reason:'provider_rejected'});
+  globalThis.fetch=async()=>{throw new TypeError(invite.token+' '+invite.email+' '+env.RESEND_API_KEY);};
+  assert.deepEqual(await sendActivationEmail(env,invite),{sent:false,reason:'transport_failure'});
+  assert.deepEqual(logs,[['APE_INVITATION_MAIL_HTTP','{"status":429}'],['APE_INVITATION_MAIL_TRANSPORT','{"kind":"TypeError"}']]);
+ } finally {globalThis.fetch=original;console.warn=warn;}
+});
