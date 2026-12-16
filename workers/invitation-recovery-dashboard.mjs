@@ -75,12 +75,19 @@ async function enqueueInvitation(db,applicationId){
 async function processInvitationRecovery(env){
  if(env.INVITATION_RECOVERY_ENABLED!=='true'||env.ONBOARDING_ENABLED!=='true'||env.AUTO_INVITATIONS_ENABLED!=='true'||env.ONBOARDING_ORIGIN!=='https://aiprofitengine.ai'||!env.DB)return {processed:0,disabled:true};
  const db=env.DB;
+ // Opt-in guard: missing or incompatible ledger schema aborts delivery.
+ const guardEnabled=env.INVITATION_LEGACY_GUARD_ENABLED==='true';
+ const conflict="EXISTS (SELECT 1 FROM ape_replacement_invitation_ledger l WHERE l.application_id=ape_invitation_delivery_jobs.application_id) OR EXISTS (SELECT 1 FROM ape_replacement_invitation_retry_ledger r WHERE r.application_id=ape_invitation_delivery_jobs.application_id)";
+ if(guardEnabled){
+  await db.prepare("UPDATE ape_invitation_delivery_jobs SET status='failed',last_error_code='legacy_delivery_review_required',updated_at=CURRENT_TIMESTAMP WHERE application_id=? AND status='pending' AND ("+conflict+")").bind(Number(env.ONBOARDING_ALLOWED_APPLICATION_ID)).run();
+ }
+ const guard=guardEnabled?" AND NOT ("+conflict+")":"";
  // Ambiguous interrupted sends require review rather than invalidating a possibly delivered link.
  await db.prepare("UPDATE ape_invitation_delivery_jobs SET status='failed',last_error_code='interrupted_delivery_review',lease_id=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE status='processing' AND lease_until<=unixepoch()").run();
  let processed=0;
  for(let i=0;i<10;i++){
  const lease=crypto.randomUUID();
- const job=await db.prepare("UPDATE ape_invitation_delivery_jobs SET status='processing',attempts=attempts+1,lease_id=?,lease_until=unixepoch()+300,updated_at=CURRENT_TIMESTAMP WHERE application_id=(SELECT application_id FROM ape_invitation_delivery_jobs WHERE application_id=? AND status='pending' AND attempts<5 AND next_attempt_at<=unixepoch() ORDER BY next_attempt_at,application_id LIMIT 1) RETURNING application_id,attempts").bind(lease,Number(env.ONBOARDING_ALLOWED_APPLICATION_ID)).first();
+ const job=await db.prepare("UPDATE ape_invitation_delivery_jobs SET status='processing',attempts=attempts+1,lease_id=?,lease_until=unixepoch()+300,updated_at=CURRENT_TIMESTAMP WHERE application_id=(SELECT application_id FROM ape_invitation_delivery_jobs WHERE application_id=? AND status='pending' AND attempts<5 AND next_attempt_at<=unixepoch()"+guard+" ORDER BY next_attempt_at,application_id LIMIT 1) RETURNING application_id,attempts").bind(lease,Number(env.ONBOARDING_ALLOWED_APPLICATION_ID)).first();
  if(!job)break;
  let result;
  try{result=await inviteApprovedCustomer(env,job.application_id,env.ONBOARDING_ORIGIN);}catch{result={sent:false,reason:'unknown'};}
