@@ -17,6 +17,7 @@ import urllib.request
 import warnings
 
 MAX_BYTES = 16 * 1024 * 1024
+PREFIX = re.compile(r"[0-9a-f]{8}", re.ASCII)
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.ASCII)
 ACCOUNT = re.compile(r"[0-9a-f]{32}", re.ASCII)
 WORKER = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}", re.ASCII)
@@ -80,7 +81,7 @@ def result(response):
     return payload
 
 
-def active(response, expected):
+def active_metadata(response):
     # Cloudflare documents that the first deployment is the one serving traffic.
     deployments = result(response).get("deployments")
     require(isinstance(deployments, list) and bool(deployments), "missing_deployment")
@@ -91,8 +92,15 @@ def active(response, expected):
     require(isinstance(versions, list) and len(versions) == 1, "split_or_unknown_traffic")
     v = versions[0]
     require(isinstance(v, dict) and v.get("percentage") == 100, "not_full_traffic")
-    require(v.get("version_id") == expected, "wrong_active_version")
-    return current["id"]
+    version = v.get("version_id")
+    require(valid(UUID, version), "invalid_active_version")
+    return current["id"], version
+
+
+def active(response, expected):
+    deployment_id, version = active_metadata(response)
+    require(version == expected, "wrong_active_version")
+    return deployment_id
 
 
 def fingerprint(response, expected):
@@ -117,34 +125,55 @@ def fingerprint(response, expected):
     return hashlib.sha256(content).hexdigest()
 
 
-def collect(get_json, account, worker, expected):
+def collect_pinned(get_json, account, worker, expected, prefix_only):
     require(valid(ACCOUNT, account), "invalid_account")
     require(valid(WORKER, worker), "invalid_worker")
-    require(valid(UUID, expected), "invalid_expected_version")
+    require(valid(PREFIX if prefix_only else UUID, expected), "invalid_expected_version")
     deployments = f"/accounts/{account}/workers/scripts/{worker}/deployments"
-    exact = f"/accounts/{account}/workers/workers/{worker}/versions/{expected}?include=modules"
-    before = active(get_json(deployments), expected)
-    digest = fingerprint(get_json(exact), expected)
-    after = active(get_json(deployments), expected)
+    before, version = active_metadata(get_json(deployments))
+    require((version.startswith(expected) if prefix_only else version == expected), "wrong_active_version")
+    # Even in the prefix mode, pin an exact full UUID from the first management read.
+    exact = f"/accounts/{account}/workers/workers/{worker}/versions/{version}?include=modules"
+    digest = fingerprint(get_json(exact), version)
+    after = active(get_json(deployments), version)
     require(before == after, "deployment_changed")
-    return {"status": "fingerprint_collected", "version": expected, "module_count": 1, "source_sha256": digest}
+    summary = {"status": "fingerprint_collected", "version": version, "module_count": 1, "source_sha256": digest}
+    if prefix_only:
+        # A displayed 8-character prefix is weaker independent evidence than a full UUID.
+        summary["status"] = "fingerprint_collected_prefix_observed"
+        summary["observed_prefix"] = expected
+    return summary
+
+
+def collect(get_json, account, worker, expected):
+    return collect_pinned(get_json, account, worker, expected, False)
+
+
+def collect_from_prefix(get_json, account, worker, prefix):
+    return collect_pinned(get_json, account, worker, prefix, True)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Read-only owner-side Worker fingerprint (no invocation).")
     parser.add_argument("--account", required=True)
     parser.add_argument("--worker", required=True)
-    parser.add_argument("--version", required=True)
+    expected = parser.add_mutually_exclusive_group(required=True)
+    expected.add_argument("--version", help="Independently observed full active UUID")
+    expected.add_argument("--version-prefix", help="Independently observed eight-character active dashboard prefix")
     args = parser.parse_args()
     try:
         require(valid(ACCOUNT, args.account), "invalid_account")
         require(valid(WORKER, args.worker), "invalid_worker")
-        require(valid(UUID, args.version), "invalid_expected_version")
+        require(valid(UUID, args.version) if args.version is not None else valid(PREFIX, args.version_prefix), "invalid_expected_version")
         require(sys.stdin.isatty(), "interactive_terminal_required")
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
             token = getpass.getpass("Cloudflare individual Worker content read-only token (hidden): ")
-        summary = collect(make_getter(token), args.account, args.worker, args.version)
+        getter = make_getter(token)
+        if args.version is not None:
+            summary = collect(getter, args.account, args.worker, args.version)
+        else:
+            summary = collect_from_prefix(getter, args.account, args.worker, args.version_prefix)
     except Blocked as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc)}))
         return 2

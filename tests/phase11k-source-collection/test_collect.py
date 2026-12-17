@@ -7,7 +7,7 @@ import json
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
-from collect import Blocked, NoRedirect, collect, make_getter, parse_response, main
+from collect import Blocked, NoRedirect, collect, collect_from_prefix, make_getter, parse_response, main
 
 ACCOUNT = "a" * 32
 WORKER = "synthetic-worker"
@@ -46,6 +46,58 @@ class CollectionTests(unittest.TestCase):
             f"/accounts/{ACCOUNT}/workers/workers/{WORKER}/versions/{VERSION}?include=modules",
             f"/accounts/{ACCOUNT}/workers/scripts/{WORKER}/deployments",
         ])
+
+    def test_prefix_pins_full_version_before_exact_source_get(self):
+        getter = Mock(side_effect=[deployment(), version(), deployment()])
+        summary = collect_from_prefix(getter, ACCOUNT, WORKER, VERSION[:8])
+        self.assertEqual(summary, {"status": "fingerprint_collected_prefix_observed", "observed_prefix": VERSION[:8],
+                                   "version": VERSION, "module_count": 1, "source_sha256": hashlib.sha256(SOURCE).hexdigest()})
+        self.assertIn(f"/versions/{VERSION}?include=modules", getter.call_args_list[1].args[0])
+        self.assertEqual(getter.call_count, 3)
+        self.assertNotIn(SECRET, json.dumps(summary))
+
+    def test_prefix_mismatch_rejects_before_source(self):
+        getter = Mock(return_value=deployment())
+        with self.assertRaisesRegex(Blocked, "^wrong_active_version$"):
+            collect_from_prefix(getter, ACCOUNT, WORKER, "deadbeef")
+        self.assertEqual(getter.call_count, 1)
+
+    def test_prefix_second_read_detects_different_full_version_with_same_prefix(self):
+        getter = Mock(side_effect=[deployment(), version(), deployment(OTHER)])
+        with self.assertRaisesRegex(Blocked, "^wrong_active_version$"):
+            collect_from_prefix(getter, ACCOUNT, WORKER, VERSION[:8])
+        self.assertEqual(getter.call_count, 3)
+
+    def test_prefix_same_version_different_deployment_blocks(self):
+        with self.assertRaisesRegex(Blocked, "^deployment_changed$"):
+            collect_from_prefix(Mock(side_effect=[deployment(), version(), deployment(deployment_id=OTHER)]),
+                                ACCOUNT, WORKER, VERSION[:8])
+
+    def test_prefix_rejects_invalid_full_uuid_from_api(self):
+        getter = Mock(return_value=deployment(VERSION[:8] + "-malformed"))
+        with self.assertRaisesRegex(Blocked, "^invalid_active_version$"):
+            collect_from_prefix(getter, ACCOUNT, WORKER, VERSION[:8])
+        self.assertEqual(getter.call_count, 1)
+
+    def test_prefix_validation_does_not_make_any_requests(self):
+        for prefix in ("", "1234", VERSION, "12345678/../", "DEADBEEF", None):
+            getter = Mock()
+            with self.assertRaisesRegex(Blocked, "^invalid_expected_version$"):
+                collect_from_prefix(getter, ACCOUNT, WORKER, prefix)
+            getter.assert_not_called()
+
+    def test_prefix_cli_hides_token_and_emits_only_digest_summary(self):
+        argv = ["collect.py", "--account", ACCOUNT, "--worker", WORKER, "--version-prefix", VERSION[:8]]
+        with patch("sys.argv", argv), patch("sys.stdin.isatty", return_value=True), \
+             patch("collect.getpass.getpass", return_value=TOKEN), \
+             patch("collect.make_getter", return_value=Mock(side_effect=[deployment(), version(), deployment()])), \
+             patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.assertEqual(main(), 0)
+            result = json.loads(stdout.getvalue())
+            self.assertEqual(result["version"], VERSION)
+            self.assertEqual(result["status"], "fingerprint_collected_prefix_observed")
+            self.assertNotIn(TOKEN, stdout.getvalue())
+            self.assertNotIn(SECRET, stdout.getvalue())
 
     def test_wrong_active_blocks_before_source(self):
         getter = Mock(return_value=deployment(OTHER))
