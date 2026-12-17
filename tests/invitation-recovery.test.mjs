@@ -46,7 +46,7 @@ test('exact dashboard production Worker stays disabled, claims only allowlisted 
   assert.match(body.text,/https:\/\/aiprofitengine\.ai\/activate#token=[a-f0-9]{64}/);
   return Response.json({id:'mock-only'});
  });
- const env={DB:adapter,INVITATION_RECOVERY_ENABLED:'true',ONBOARDING_ENABLED:'false',AUTO_INVITATIONS_ENABLED:'false',ONBOARDING_ALLOWED_APPLICATION_ID:'18',ONBOARDING_ORIGIN:'https://aiprofitengine.ai',RESEND_API_KEY:'mock-key',RESEND_FROM_EMAIL:'welcome@example.invalid'};
+ const env={DB:adapter,INVITATION_RECOVERY_ENABLED:'true',INVITATION_MAX_ATTEMPTS:'5',ONBOARDING_ENABLED:'false',AUTO_INVITATIONS_ENABLED:'false',ONBOARDING_ALLOWED_APPLICATION_ID:'18',ONBOARDING_ORIGIN:'https://aiprofitengine.ai',RESEND_API_KEY:'mock-key',RESEND_FROM_EMAIL:'welcome@example.invalid'};
  async function run(overrides={}){let task;await worker.scheduled({}, {...env,...overrides},{waitUntil(p){task=p;}});await task;}
  const job=id=>db.prepare('SELECT * FROM ape_invitation_delivery_jobs WHERE application_id=?').get(id);
  const tokens=()=>db.prepare('SELECT COUNT(*) n FROM ape_activation_tokens').get().n;

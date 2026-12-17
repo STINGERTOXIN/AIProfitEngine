@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker from '../workers/invitation-recovery-dashboard.mjs';
 
-function fixture(t, attemptLimit, extraEnv = {}) {
+function fixture(t, attemptLimit, extraEnv = {}, {removeTransportAfterClaim=false} = {}) {
  const db = new DatabaseSync(':memory:');
  t.after(() => db.close());
  db.exec("CREATE TABLE ape_businesses(id INTEGER PRIMARY KEY,status TEXT,contact_email TEXT); INSERT INTO ape_businesses VALUES (9001,'approved','synthetic@example.invalid'),(9002,'approved','expired@example.invalid');");
@@ -14,7 +14,11 @@ function fixture(t, attemptLimit, extraEnv = {}) {
  const adapter = {
   prepare(sql) {
    const bind=(...args)=>({
-    first:async()=>db.prepare(sql).get(...args),
+    first:async()=>{
+     const result=db.prepare(sql).get(...args);
+     if(result&&removeTransportAfterClaim&&sql.includes('RETURNING application_id,attempts')) delete env.RESEND_API_KEY;
+     return result;
+    },
     run:async()=>({meta:db.prepare(sql).run(...args)}),
     execute:()=>({meta:db.prepare(sql).run(...args)})
    });
@@ -57,16 +61,16 @@ function fixture(t, attemptLimit, extraEnv = {}) {
  };
 }
 
-for(const [label,limit] of [['missing',undefined],['malformed','not-a-limit'],['already exhausted','1']]) {
- test('characterization: current repository ignores '+label+' explicit attempt budget',async t=>{
-  // This records a compatibility gap, not a desired behavior.
+for(const [label,limit] of [['missing',undefined],['malformed','not-a-limit'],['numeric',2],['zero','0'],['too high','6'],['noncanonical','02'],['whitespace','2 '],['already exhausted','1']]) {
+ test('explicit budget fails closed: '+label,async t=>{
   const f=fixture(t,limit);
   await f.run();
-  assert.equal(f.mockCalls(),1);
-  assert.deepEqual({...f.job(9001)},{status:'failed',attempts:2,last_error_code:'delivery_review_required'});
+  assert.equal(f.mockCalls(),0);
+  assert.deepEqual({...f.job(9001)},{status:'pending',attempts:1,last_error_code:null});
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM ape_activation_tokens').get().n,0);
   assert.equal(f.job(9002).last_error_code,'interrupted_delivery_review');
   await f.run();
-  assert.equal(f.mockCalls(),1,'ambiguous job must not be sent again');
+  assert.equal(f.mockCalls(),0);
  });
 }
 test('delivery-disabled path preserves pending job and quarantines expired job',async t=>{
@@ -84,3 +88,33 @@ test('recovery-disabled path changes neither job',async t=>{
  assert.equal(f.job(9001).status,'pending');
  assert.equal(f.job(9002).status,'processing');
 });
+
+test('valid explicit limit permits one synthetic attempt with ambiguity quarantine',async t=>{
+ const f=fixture(t,'2');
+ await f.run();
+ assert.equal(f.mockCalls(),1);
+ assert.deepEqual({...f.job(9001)},{status:'failed',attempts:2,last_error_code:'delivery_review_required'});
+ assert.equal(f.job(9002).last_error_code,'interrupted_delivery_review');
+ await f.run();
+ assert.equal(f.mockCalls(),1,'ambiguous job must not be sent again');
+});
+test('valid maximum does not override disabled delivery',async t=>{
+ const f=fixture(t,'5',{AUTO_INVITATIONS_ENABLED:'false'});
+ await f.run();
+ assert.equal(f.mockCalls(),0);
+ assert.equal(f.job(9001).status,'pending');
+ assert.equal(f.job(9002).status,'failed');
+});
+
+for(const [limit,status] of [['2','failed'],['3','pending']]){
+ test('pre-send configuration failure honors explicit retry budget '+limit,async t=>{
+  const f=fixture(t,limit,{}, {removeTransportAfterClaim:true});
+  await f.run();
+  assert.equal(f.mockCalls(),0);
+  assert.deepEqual({...f.job(9001)},{status,attempts:2,last_error_code:'not_configured'});
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM ape_activation_tokens').get().n,0);
+  if(status==='pending'){
+   assert.equal(f.db.prepare('SELECT next_attempt_at>unixepoch() delayed FROM ape_invitation_delivery_jobs WHERE application_id=9001').get().delayed,1);
+  }
+ });
+}
