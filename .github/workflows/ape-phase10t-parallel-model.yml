@@ -1,0 +1,16 @@
+name: APE Phase 10T Parallel Model
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  parallel-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase10t-parallel-model.test.mjs
