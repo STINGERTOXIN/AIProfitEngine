@@ -13,6 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --test tests/phase11v-schema-restore-rehearsal.test.mjs
       - run: |
           mkdir "$RUNNER_TEMP/ape-claim"
           cp tests/phase11c-d1/* "$RUNNER_TEMP/ape-claim/"
