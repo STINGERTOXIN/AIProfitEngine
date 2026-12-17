@@ -20,3 +20,4 @@ jobs:
           cd "$RUNNER_TEMP/ape-claim"
           npm install --no-audit --no-fund --ignore-scripts miniflare@3.20250718.2
           node verify.mjs
+          node verify-outcomes.mjs
