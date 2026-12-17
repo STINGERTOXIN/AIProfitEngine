@@ -31,7 +31,7 @@ test('characterization: legacy evidence arriving after recovery claim bypasses g
  };
  let sends=0;
  t.mock.method(globalThis,'fetch',async()=>{sends++;throw Error('unexpected transport');});
- const env={DB:adapter,INVITATION_LEGACY_GUARD_ENABLED:'true',INVITATION_RECOVERY_ENABLED:'true',ONBOARDING_ENABLED:'true',AUTO_INVITATIONS_ENABLED:'true',ONBOARDING_ALLOWED_APPLICATION_ID:'18',ONBOARDING_ORIGIN:'https://aiprofitengine.ai',RESEND_API_KEY:'mock-key',RESEND_FROM_EMAIL:'welcome@example.invalid'};
+ const env={DB:adapter,INVITATION_LEGACY_GUARD_ENABLED:'true',INVITATION_RECOVERY_ENABLED:'true',INVITATION_MAX_ATTEMPTS:'5',ONBOARDING_ENABLED:'true',AUTO_INVITATIONS_ENABLED:'true',ONBOARDING_ALLOWED_APPLICATION_ID:'18',ONBOARDING_ORIGIN:'https://aiprofitengine.ai',RESEND_API_KEY:'mock-key',RESEND_FROM_EMAIL:'welcome@example.invalid'};
  const snapshot=()=>['ape_activation_tokens','ape_replacement_invitation_ledger','ape_replacement_invitation_retry_ledger','ape_customer_accounts'].map(table=>db.prepare('SELECT * FROM '+table+' ORDER BY 1').all()).concat([db.prepare('SELECT * FROM ape_invitation_delivery_jobs WHERE application_id=17 ORDER BY application_id').all()]);
  const before=snapshot();
  async function run(){let task;await worker.scheduled({},env,{waitUntil(p){task=p;}});await task;}
