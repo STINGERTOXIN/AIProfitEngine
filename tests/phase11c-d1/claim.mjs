@@ -64,7 +64,8 @@ export async function finishTransport(db,{app,claimId,outcome}){
  const results=await db.batch([
    db.prepare(`UPDATE ape_shared_invitation_claims AS c SET state=CASE
      WHEN ?='accepted' AND c.intent_expires>unixepoch() AND ${legacyFree('c.application_id')}
-     AND (c.source='direct' OR (c.source='recovery' AND ${currentJob('c')})) THEN 'accepted'
+     AND ((c.source='direct' AND NOT EXISTS(SELECT 1 FROM ape_invitation_delivery_jobs j WHERE j.application_id=c.application_id))
+       OR (c.source='recovery' AND ${currentJob('c')})) THEN 'accepted'
      ELSE 'review' END, finished_at=CURRENT_TIMESTAMP
      WHERE c.application_id=? AND c.claim_id=? AND c.state='sending' RETURNING state`).bind(outcome,app,claimId),
    db.prepare(`UPDATE ape_invitation_delivery_jobs AS j SET

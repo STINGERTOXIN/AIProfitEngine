@@ -21,3 +21,4 @@ jobs:
           npm install --no-audit --no-fund --ignore-scripts miniflare@3.20250718.2
           node verify.mjs
           node verify-outcomes.mjs
+          node verify-queue.mjs
