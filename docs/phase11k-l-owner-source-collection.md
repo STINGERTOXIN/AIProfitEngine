@@ -23,3 +23,24 @@ Compare the returned source digest to a reviewed repository revision's exact fil
 Both hashes were calculated from the corresponding GitHub blob bytes and checked against their Git blob IDs. These are repository fingerprints, not observations of deployed code. The second commit introduces a disabled-by-default legacy guard; neither fingerprint by itself proves what runtime configuration is active. An unknown fingerprint blocks source parity, not necessarily security: uploaded code may differ in whitespace or packaging. Do not redeploy to force a match.
 
 The collector's tests use mocked responses and mock HTTPS plumbing. No actual management request was performed during development, nor was an API credential created. Active deployment observations before/after are a point-in-time check rather than a lock. A match does not prove every issuer has been identified, runtime configuration parity, or authorization to migrate, activate, send email, use live AI, activate payments, increase pilot scope or incur spending.
+
+## Optional dashboard-prefix collection (Phase 12A–B)
+
+If the dashboard only displays eight hexadecimal characters and its clipboard is
+unavailable, use `--version-prefix` instead of `--version`. The first GET must
+return a 100% single-version deployment whose syntactically valid **full UUID**
+starts with the exact observed prefix. The source request uses that full pinned
+UUID, and the last GET must return that same full UUID and deployment ID. A
+changed full UUID with the same prefix still blocks. The result labels the
+weaker independent prefix evidence explicitly, not an independently verified
+full UUID. Prefer the original full-UUID mode when possible.
+
+```sh
+python3 tests/phase11k-source-collection/collect.py --account ACCOUNT_ID \
+  --worker WORKER_NAME --version-prefix DASHBOARD_PREFIX
+```
+
+Keep the read-only credential scoped to the intended individual Worker. The
+collector never invokes a Worker, alters a deployment or reads/writes D1.
+No credentials, raw source or binding values are printed or saved. Capturing
+source fingerprints is not an authorization to deploy or activate delivery.
