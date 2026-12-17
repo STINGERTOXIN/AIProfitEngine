@@ -1,0 +1,21 @@
+name: APE Phase 11A-B Two Local Workers
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  two-local-workers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          cp tests/phase11a-d1/*.mjs "$RUNNER_TEMP/"
+          cp docs/phase8-onboarding-foundation.sql docs/phase8-invitation-recovery.sql "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --ignore-scripts miniflare@3.20250718.2
+          node verify.mjs
