@@ -1,0 +1,20 @@
+name: APE Phase 10V-X Local D1 Ownership
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  local-d1-ownership:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          cp tests/phase10v-d1/*.mjs "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --ignore-scripts miniflare@3.20250718.2
+          node verify.mjs
