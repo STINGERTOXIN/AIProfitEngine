@@ -19,3 +19,4 @@ jobs:
           git show ec50dca19d6baa41f4f27277e81225c70e426f50:workers/replacement-invitation-retry-draft.mjs > "$RUNNER_TEMP/ape-legacy.mjs"
           APE_LEGACY_FIXTURE="$RUNNER_TEMP/ape-legacy.mjs" node --test tests/phase12d-legacy-characterization.test.mjs
           APE_LEGACY_FIXTURE="$RUNNER_TEMP/ape-legacy.mjs" node --test tests/phase12e-replacement-fence.test.mjs
+          APE_LEGACY_FIXTURE="$RUNNER_TEMP/ape-legacy.mjs" node --test tests/phase12f-replacement-revalidation.test.mjs
