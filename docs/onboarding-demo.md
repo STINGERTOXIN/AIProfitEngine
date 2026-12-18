@@ -16,6 +16,18 @@ The command builds a fresh in-memory SQLite database and runs the inactive share
 4. Use a generic topic to generate a deterministic local draft. Confirm fixture contact details and raw inquiry text stay out of the model input. Save, approve and read the review history. Approval produces no follow-up email.
 5. Log out and replay the old cookie. Both the account and lead endpoints must return 401.
 
-Expect one passing test and four milestone messages. A failed assertion exits nonzero. Rerun to start over. The fixture is destroyed after each run.
+Expect two passing handler tests, one against the existing schema and one against the isolated split store with content erasure. A failed assertion exits nonzero. Rerun to start over. The fixture is destroyed after each run.
 
-This validates the handler journey with a local database adapter. Administrator approval is seeded. Browser rendering, deployed routing and bindings, distributed D1 ownership, actual mail delivery, live AI and billing remain outside this demonstration.
+## Offline browser walkthrough
+
+To exercise the actual pages, client scripts and customer handlers together, use the cloud environment's Node Playwright and Chromium packages. The browser command requires Playwright resolvable from Node and either Chromium at `/usr/bin/chromium` or Playwright's installed Chromium. This opt-in test starts no server and downloads nothing.
+
+```sh
+node --test tests/onboarding-browser-demo.mjs tests/onboarding-demo.test.mjs
+```
+
+Expect three passing journeys. Headless Chromium opens a fresh offline context with service workers blocked and host resolution disabled. The test intercepts the allowlisted preview origin, serves files from the checkout and forwards browser requests directly to handlers backed by the shared synthetic fixture. Unrecognized requests are aborted. The invitation dispatcher and login handler use their required origin strings in memory. No production bindings are read.
+
+The browser confirms activation, requests a login link, signs in and adds one fictional lead. After generating a simulated draft, it clicks **View saved drafts** to open review controls, saves and approves the message and verifies approval survives a page reload. Signing out clears the session cookie and a reload shows the sign-in requirement.
+
+Both journeys seed administrator approval. Deployed routing and bindings, distributed D1 ownership, actual mail delivery, live AI and billing remain outside this demonstration.

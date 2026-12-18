@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/onboarding-demo.test.mjs tests/privacy-review.test.mjs tests/founding-pilot-order.test.mjs tests/phase10[b-g]-*.test.mjs tests/admin-jwt.test.mjs
+      - run: node --test tests/onboarding-demo.test.mjs tests/privacy-review.test.mjs tests/review-erasure.test.mjs tests/paypal-sandbox.test.mjs tests/founding-pilot-order.test.mjs tests/phase10[b-g]-*.test.mjs tests/admin-jwt.test.mjs
       - run: node --test tests/phase11v-schema-restore-rehearsal.test.mjs tests/phase12k-shared-service.test.mjs
       - run: |
           mkdir "$RUNNER_TEMP/ape-claim"
@@ -29,3 +29,4 @@ jobs:
           node verify.mjs
           node verify-outcomes.mjs
           node verify-queue.mjs
+          NODE_PATH="$PWD/node_modules" node --test "$GITHUB_WORKSPACE/tests/invitation-entrypoints.test.mjs"

@@ -4,10 +4,24 @@
 
 Hold enrollment and charges. The next useful owner input is a sanitized inventory of live invitation writers, followed by decisions on the data policy and founding offer. Keep issue [#59](https://github.com/STINGERTOXIN/AIProfitEngine/issues/59) open. No production credentials, contact data, identifiers for customers, or raw logs belong in this report.
 
-## Completed work and evidence
+## Current bundle after PR #104
+
+Branch `ape/isolated-release-rehearsal` builds an isolated Pages handler and two alternative cron Workers. The production entrypoints remain unchanged. See the [review record](https://github.com/STINGERTOXIN/AIProfitEngine/pulls?q=is%3Apr+head%3Aape%2Fisolated-release-rehearsal) for the exact GitHub status. No production migration, provider connection or customer activation was performed.
+
+| Deliverable | Evidence | Boundary |
+|---|---|---|
+| [Invitation integration](release-and-rollback.md) | Candidate builds succeeded. Signed synthetic admin approval, first recovery, two competing schedulers, lost response, mailbox change, schema failure and rollback exercised on local D1. | Existing admin GET and authentication reused. Candidate POST is restricted to one business. Decision notices suppressed. No live writer verification. |
+| [Erasure and audit](privacy-readiness.md) | Split-store read/write and erasure passed in SQLite and disposable D1. Immutable event metadata and quota rows survived. Stale edits denied. | Requires migration design, verified holds, rights handling across stores and retirement of historical copies before production. |
+| [Chromium](onboarding-demo.md) | Real client scripts and handlers passed activation, login, lead creation, draft review across reload, logout and cookie clearing. | Synthetic in-memory data, seeded approval and intercepted network. No live deliverability or hosted browser proof. |
+| [PayPal](paypal-sandbox.md) | Offline order construction, capture matching and rejection cases passed. | No signature verification service, sandbox transaction, recurring agreement or entitlement activation. |
+| Owner review | Revised offer, privacy notice, retention schedule, customer terms and refund policy prepared separately from this public repository. | Unpublished drafts awaiting seller, jurisdiction, tax, legal and operational review. |
+
+Local Node 22 run passed 144 tests including Chromium, plus 10 Python tests, three Miniflare programs and a two-connection SQLite rehearsal. The automated PR workflow includes the staged handler and D1 checks. Chromium is an explicit local check. The [Cloudflare inspection sheet](cloudflare-read-only.md) separates prior evidence from the current owner check. [Release and rollback gates](release-and-rollback.md) remain closed pending those checks and independent approvals.
+
+## Prior work and evidence
 
 - [PR #103](https://github.com/STINGERTOXIN/AIProfitEngine/pull/103) reviewed at f71007c649224900ced5c1646c099852a346f41b against 17dcf4531b035d4f593984f9d51f26f6864334ff. Only test and workflow additions. All 27 reported checks passed. No separate commit statuses. GitHub denied reading the rule list. Normal SHA-pinned merge succeeded at 46e6ee3d442d946448793971b44ac6ac38883383. Four post-merge build and deployment checks passed.
-- Follow-up branch `ape/inactive-founding-readiness` bundles the inactive dispatch boundary, queue protection, retention review, erasure dependency inventory, offline onboarding and one-term payment model. See the branch PR for exact CI and merge status. No production entrypoint, public page, active binding or migration changes.
+- [PR #104](https://github.com/STINGERTOXIN/AIProfitEngine/pull/104) merged at c2828d7959d411d31c433340d4c2db61bb360f38 after 27 reported checks passed. This bundle bundles the inactive dispatch boundary, queue protection, retention review, erasure dependency inventory, offline onboarding and one-term payment model. Four post-merge checks passed. No production entrypoint, public page, active binding or migration changes.
 - Node 22.24 local checks passed. 49 admin, privacy, demo and payment tests, 14 schema and service tests and 71 additional Phase 8, 9 and 12 regressions. Three disposable Miniflare D1 programs covered claim ownership, fault injection and queue coordination. A separate two-connection SQLite queue rehearsal also passed. These results cover local code only.
 - [Demo instructions](onboarding-demo.md), [privacy review](privacy-readiness.md) and [offer and billing design](founding-pilot.md). The offer assumes USD 39 prepaid for one 30-day term and no renewal. Validate the currency, support cost, taxes and refund policy first.
 
