@@ -107,6 +107,20 @@ try{
  assert.equal(await call(b,'quarantine'),1);
  assert.equal(await finish(a,16,prior,'accepted'),null);
  assert.equal((await job(16)).status,'failed');
+ // Exercise the actual composed runtime candidate with disposable D1 and synthetic transport.
+ await exec(...[17,18,19].map(app=>`INSERT INTO ape_businesses(business_name,contact_email,status) VALUES('Synthetic ${app}','${email(app)}','approved')`));
+ const service=(w,app,accepted=true,enabled=true)=>call(w,'service',{args:{app,email:email(app),source:'direct',accepted,enabled}});
+ assert.deepEqual(await service(a,17,true,false),{state:'disabled',sends:0});
+ assert.equal(await claim(17),undefined);
+ const deliveries=await Promise.all([service(a,17),service(b,17)]);
+ assert.equal(deliveries.reduce((n,x)=>n+x.sends,0),1);
+ assert.equal(await claim(17),'accepted');
+ assert.equal((await tokens(17)).length,1);
+ assert.deepEqual(await service(a,18,false),{state:'review_required',sends:1});
+ assert.equal(await claim(18),'review');
+ assert.equal((await tokens(18))[0].revoked_at,null);
+ assert.equal((await service(b,18)).sends,0);
+ assert.equal(await claim(19),undefined);
  // Missing actual ledger schema fails closed before touching the remaining application.
  await exec("DROP TABLE ape_replacement_invitation_retry_ledger");
  await assert.rejects(prepare(b,15,34));
