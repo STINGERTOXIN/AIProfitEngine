@@ -4,7 +4,13 @@
 
 Hold enrollment and charges. The next useful owner input is a sanitized inventory of live invitation writers, followed by decisions on the data policy and founding offer. Keep issue [#59](https://github.com/STINGERTOXIN/AIProfitEngine/issues/59) open. No production credentials, contact data, identifiers for customers, or raw logs belong in this report.
 
-## Current bundle after PR #104
+## Commercial preparation during owner verification
+
+[Follow-up review](https://github.com/STINGERTOXIN/AIProfitEngine/pulls?q=is%3Apr+head%3Aape%2Foffline-commercial-prep) adds a [disposable payment ledger](paypal-sandbox.md) and an [offline first-session guide](onboarding-demo.md). Local validation passed 76 Node checks plus 3 offline Chromium journeys and three D1 programs. No live transaction, production entitlement or portal change. The guide fills a fictional example only on request. It preserves entered values and explains that draft approval never sends email.
+
+The owner review materials remain separate from this public repository. Confirm the processing addendum, rights request handling, commercial assumptions and support capacity before use. No new production verification is claimed. Keep the [Cloudflare inspection](cloudflare-read-only.md) in progress until the owner supplies current evidence.
+
+## Isolated release rehearsal after PR #104
 
 Branch `ape/isolated-release-rehearsal` builds an isolated Pages handler and two alternative cron Workers. The production entrypoints remain unchanged. See the [review record](https://github.com/STINGERTOXIN/AIProfitEngine/pulls?q=is%3Apr+head%3Aape%2Fisolated-release-rehearsal) for the exact GitHub status. No production migration, provider connection or customer activation was performed.
 

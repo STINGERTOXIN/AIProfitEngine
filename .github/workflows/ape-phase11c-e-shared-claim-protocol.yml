@@ -29,4 +29,4 @@ jobs:
           node verify.mjs
           node verify-outcomes.mjs
           node verify-queue.mjs
-          NODE_PATH="$PWD/node_modules" node --test "$GITHUB_WORKSPACE/tests/invitation-entrypoints.test.mjs"
+          NODE_PATH="$PWD/node_modules" node --test "$GITHUB_WORKSPACE/tests/invitation-entrypoints.test.mjs" "$GITHUB_WORKSPACE/tests/pilot-ledger.test.mjs"
