@@ -31,7 +31,7 @@ async function finishRecovery(app,id,n){
  assert.deepEqual(await job(app),{status:'sent',attempts:1,lease_id:null,last_error_code:null});
 }
 try{
- await exec(...schema('schema.sql'),...schema('phase8-onboarding-foundation.sql'),...schema('phase8-invitation-recovery.sql'),
+ await exec(...schema('schema.sql'),...schema('phase8-onboarding-foundation.sql'),...schema('phase8-invitation-recovery.sql'),...schema('shared-queue-fixture.sql'),
  ...Array.from({length:25},(_,i)=>`INSERT INTO ape_businesses(business_name,contact_email,status) VALUES('Synthetic ${i+1}','${email(i+1)}','${i===5?'pending':'approved'}')`));
  // Exercise direct-versus-queue contention in both request orders, with two named writers.
  for(const app of [1,2]){
