@@ -1,6 +1,8 @@
 // Opt-in offline browser check. Run with node --test tests/onboarding-browser-demo.mjs.
+import {installGuide} from './onboarding-guide-demo.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {readFileSync,existsSync} from 'node:fs';
 import {demoFixture} from './onboarding-demo-fixture.mjs';
@@ -31,7 +33,7 @@ const handlers=new Map([
   ['POST /api/customer/logout',logout]
 ]);
 
-test('Offline Chromium customer journey',async t=>{
+for (const width of [0,1280,390]) test(width?'Guided practice at '+width+'px':'Offline Chromium customer journey',async t=>{
   const browser=await chromium.launch({
     executablePath:existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined,
     args:['--host-resolver-rules=MAP * ~NOTFOUND','--disable-background-networking','--no-proxy-server']
@@ -69,7 +71,9 @@ test('Offline Chromium customer journey',async t=>{
       await route.abort();
     }
   });
+  if(width) await context.addInitScript(installGuide);
   const page=await context.newPage();
+  if(width) await page.setViewportSize({width,height:850});
   page.setDefaultTimeout(5000);
   page.on('pageerror',error=>errors.push(error));
   const click=name=>page.getByRole('button',{name,exact:true}).click();
@@ -95,8 +99,22 @@ test('Offline Chromium customer journey',async t=>{
   assert.equal(page.url(),origin+'/customer-portal');
   t.diagnostic('Activated and signed in using fictional links and real client scripts.');
 
-  await fill('Name','Demo Client');
-  await fill('Inquiry','Synthetic private inquiry');
+  if(width){
+    await show('Try your first follow-up');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if(process.env.APE_DEMO_SCREENSHOT_DIR){
+      await page.screenshot({path:join(process.env.APE_DEMO_SCREENSHOT_DIR,'guide-'+width+'.png')});
+    }
+    await fill('Name','Keep me');
+    assert.equal(await page.getByText('Fill fictional example').isVisible(),false);
+    await fill('Name','');
+    await click('Fill fictional example');
+    assert.equal(await page.getByLabel('Name',{exact:true}).inputValue(),'Demo Client');
+    await show('No leads yet.');
+  } else {
+    await fill('Name','Demo Client');
+    await fill('Inquiry','Synthetic private inquiry');
+  }
   await click('Add lead');
   await show('Demo Client');
   await show('Showing 1 of 1 loaded leads.');
@@ -105,14 +123,23 @@ test('Offline Chromium customer journey',async t=>{
   await click('Generate AI draft');
   const draft='Would you like to schedule a repair estimate?';
   await show(draft);
+  if(width) await show('Open View saved drafts to edit and review your message.');
   await click('View saved drafts');
   await show('Unreviewed');
+  if(width) await show('Check the wording and facts. Save your edits before approving or rejecting the draft.');
   await fill('Subject','Repair estimate');
   await fill('Message',draft);
   await click('Save draft');
   await show('Saved — awaiting review');
   await click('Approve saved draft');
   await show('Approved');
+  if(width) {
+    await show('Practice complete. Your decision is saved. No message was sent.');
+    await fill('Subject','Unsaved revision');
+    await show('Your changes are unsaved. Save the draft and review it again.');
+    assert.ok(await page.getByRole('button',{name:'Approve saved draft'}).isDisabled());
+    await fill('Subject','Repair estimate');
+  }
   await page.reload();
   await click('View saved drafts');
   await show('Approved');
@@ -122,6 +149,7 @@ test('Offline Chromium customer journey',async t=>{
 
   await click('Sign out');
   await show('Signed out.');
+  if(width) assert.equal(await page.locator('#guide').isVisible(),false);
   assert.equal((await context.cookies()).length,0);
   await page.reload();
   await show('Sign-in required.');

@@ -26,8 +26,10 @@ To exercise the actual pages, client scripts and customer handlers together, use
 node --test tests/onboarding-browser-demo.mjs tests/onboarding-demo.test.mjs
 ```
 
-Expect three passing journeys. Headless Chromium opens a fresh offline context with service workers blocked and host resolution disabled. The test intercepts the allowlisted preview origin, serves files from the checkout and forwards browser requests directly to handlers backed by the shared synthetic fixture. Unrecognized requests are aborted. The invitation dispatcher and login handler use their required origin strings in memory. No production bindings are read.
+Expect five passing journeys, two handler checks and three Chromium runs. Headless Chromium opens a fresh offline context with service workers blocked and host resolution disabled. The test intercepts the allowlisted preview origin, serves files from the checkout and forwards browser requests directly to handlers backed by the shared synthetic fixture. Unrecognized requests are aborted. The invitation dispatcher and login handler use their required origin strings in memory. No production bindings are read.
 
 The browser confirms activation, requests a login link, signs in and adds one fictional lead. After generating a simulated draft, it clicks **View saved drafts** to open review controls, saves and approves the message and verifies approval survives a page reload. Signing out clears the session cookie and a reload shows the sign-in requirement.
 
 Both journeys seed administrator approval. Deployed routing and bindings, distributed D1 ownership, actual mail delivery, live AI and billing remain outside this demonstration.
+
+The browser harness first tests the existing dashboard, then injects a practice guide at desktop (1280px) and phone (390px) widths. The guide fills a fictional example only after a click on an empty form. The customer still controls submission, generation and approval. It flags unsaved edits and distinguishes approval from sending. It disappears on sign-out. It has no deployed import. Set APE_DEMO_SCREENSHOT_DIR to an existing private directory outside the checkout to capture both fictional first-session screens.
