@@ -121,9 +121,52 @@ try{
  assert.equal((await tokens(18))[0].revoked_at,null);
  assert.equal((await service(b,18)).sends,0);
  assert.equal(await claim(19),undefined);
+ // Actual inactive caller boundary with injected authorization and fake delivery.
+ await exec(...schema('shared-queue-fixture.sql'),
+   ...[20,21,22,23,24,25,26].map(app=>`INSERT INTO ape_businesses(business_name,contact_email,status) VALUES('Demo','${email(app)}','approved')`));
+ const origin='https://aiprofitengine.ai';
+ const dispatch=(worker,app,action,config={},extra={})=>call(worker,'dispatch',{args:{
+   input:{app,action,requestOrigin:origin},expected:email(app),allowed:true,
+   config:{SHARED_INVITATIONS_ENABLED:'true',ONBOARDING_ENABLED:'true',AUTO_INVITATIONS_ENABLED:'true',
+    ONBOARDING_ALLOWED_APPLICATION_ID:String(app),ONBOARDING_ORIGIN:origin,
+    REPLACEMENT_INVITATION_ENABLED:'false',REPLACEMENT_RETRY_ENABLED:'false',
+    INVITATION_RECOVERY_ENABLED:'true',INVITATION_MAX_ATTEMPTS:'1',...config},...extra
+ }});
+ const blocked={state:'policy_blocked',sends:0};
+ for(const action of ['replacement','retry','invalid'])
+   assert.deepEqual(await dispatch(a,20,action),blocked);
+ assert.deepEqual(await dispatch(a,20,'direct',{ONBOARDING_ALLOWED_APPLICATION_ID:'020'}),blocked);
+ assert.deepEqual(await dispatch(a,20,'direct',{}, {allowed:false}),blocked);
+ assert.deepEqual(await dispatch(a,20,'direct',{}, {input:{app:20,action:'direct'}}),blocked);
+ for(const settings of [{SHARED_INVITATIONS_ENABLED:undefined},{REPLACEMENT_RETRY_ENABLED:'true'}])
+   assert.deepEqual(await dispatch(a,20,'direct',settings),{state:'disabled',sends:0});
+ assert.equal(await claim(20),undefined);
+ const race=await Promise.all([dispatch(a,20,'direct'),dispatch(b,20,'enqueue')]);
+ assert.equal(race.filter(r=>r.state==='claim_blocked').length,1);
+ assert.equal(race[0].sends+race[1].sends+(await dispatch(b,20,'controlled')).sends,1);
+ for(const app of [21,22,23,24,25])
+   assert.deepEqual(await dispatch(a,app,'enqueue'),{state:'queued',sends:0});
+ for(const budget of [undefined,'0','01','6',1])
+   assert.deepEqual(await dispatch(b,21,'scheduled',{INVITATION_MAX_ATTEMPTS:budget}),{state:'configuration_blocked',sends:0});
+ const attempts=await Promise.all([dispatch(a,21,'scheduled'),dispatch(b,21,'standalone')]);
+ assert.equal(attempts.reduce((sum,r)=>sum+r.sends,0),1);
+ assert.equal((await job(21)).status,'sent');
+ await exec("UPDATE ape_businesses SET contact_email='changed@example.invalid' WHERE id=22",
+            "INSERT INTO ape_invitation_delivery_jobs(application_id) VALUES(26)");
+ for(const app of [22,26]){
+   assert.deepEqual(await dispatch(b,app,'controlled',{}, {expected:app===22?'changed@example.invalid':email(app)}),
+    {state:'claim_blocked',sends:0});
+   assert.equal((await job(app)).status,'pending');
+ }
+ assert.deepEqual(await dispatch(b,23,'standalone',{}, {unknown:true}),{state:'review_required',sends:1});
+ assert.equal((await tokens(23))[0].revoked_at,null);
+ assert.equal((await job(23)).status,'failed');
+ assert.equal((await dispatch(a,23,'controlled')).sends,0);
+ assert.deepEqual(await dispatch(a,24,'controlled'),{state:'provider_accepted',sends:1});
  // Missing actual ledger schema fails closed before touching the remaining application.
  await exec("DROP TABLE ape_replacement_invitation_retry_ledger");
  await assert.rejects(prepare(b,15,34));
+ assert.deepEqual(await dispatch(a,25,'scheduled'),{state:'review_required',sends:0});
  assert.equal(await claim(15),undefined);
  assert.deepEqual(await tokens(15),[]);
  console.log('Shared claim protocol: confirmed schema, job fences, atomic intent, send CAS, terminal states and rollback passed');
