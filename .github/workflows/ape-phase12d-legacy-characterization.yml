@@ -1,0 +1,20 @@
+name: APE Phase 12D Legacy Characterization
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  legacy-characterization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          git show ec50dca19d6baa41f4f27277e81225c70e426f50:workers/replacement-invitation-retry-draft.mjs > "$RUNNER_TEMP/ape-legacy.mjs"
+          APE_LEGACY_FIXTURE="$RUNNER_TEMP/ape-legacy.mjs" node --test tests/phase12d-legacy-characterization.test.mjs
