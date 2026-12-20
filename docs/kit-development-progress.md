@@ -4,6 +4,10 @@
 
 Hold enrollment and charges. The next useful owner input is a sanitized inventory of live invitation writers, followed by decisions on the data policy and founding offer. Keep issue [#59](https://github.com/STINGERTOXIN/AIProfitEngine/issues/59) open. No production credentials, contact data, identifiers for customers, or raw logs belong in this report.
 
+## Privacy engineering
+
+The [ten-item roadmap](privacy-engineering-roadmap.md) prioritizes verified manual operations for one workspace and defers automatic external actions. The isolated intake register, session and mandate checks, reviewed export and recovery inspection passed the consolidated 32-test run on Node 22.24. The provider and policy review remains private. Live evidence, actual secure delivery, cross-store erasure and owner approval remain outstanding. See the [review record](https://github.com/STINGERTOXIN/AIProfitEngine/pulls?q=is%3Apr+head%3Aape%2Fprivacy-readiness) for CI status.
+
 ## Commercial preparation during owner verification
 
 [Follow-up review](https://github.com/STINGERTOXIN/AIProfitEngine/pulls?q=is%3Apr+head%3Aape%2Foffline-commercial-prep) adds a [disposable payment ledger](paypal-sandbox.md) and an [offline first-session guide](onboarding-demo.md). Local validation passed 76 Node checks plus 3 offline Chromium journeys and three D1 programs. No live transaction, production entitlement or portal change. The guide fills a fictional example only on request. It preserves entered values and explains that draft approval never sends email.
