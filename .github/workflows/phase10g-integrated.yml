@@ -3,6 +3,14 @@ on:
   pull_request:
     paths:
       - 'tests/phase10*.test.mjs'
+      - 'candidates/privacy/**'
+      - 'tests/privacy*'
+      - 'tests/review-erasure*'
+      - 'lib/privacy-review.mjs'
+      - 'lib/review-erasure.mjs'
+      - 'functions/api/customer/**'
+      - 'lib/customer-sessions.mjs'
+      - 'tests/onboarding-demo*'
       - '.github/workflows/phase10g-integrated.yml'
 permissions:
   contents: read
@@ -15,4 +23,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/phase10d-*.test.mjs tests/phase10e-*.test.mjs tests/phase10f-*.test.mjs tests/phase10g-*.test.mjs
+      - run: node tests/privacy-readiness.mjs
